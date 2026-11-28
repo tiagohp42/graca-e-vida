@@ -396,7 +396,7 @@
     });
     memoria.ganhas = ganhas; guardar();
     $("[data-gd-seq]").textContent = e.seq
-      ? "🔥 Sequência: " + e.seq + (e.seq === 1 ? " dia" : " dias") + " seguidos · " + e.feitos + (e.feitos === 1 ? " concluída" : " concluídas") + " no total"
+      ? "🔥 Sequência: " + (e.seq === 1 ? "1 dia" : e.seq + " dias seguidos") + " · " + e.feitos + (e.feitos === 1 ? " concluída" : " concluídas") + " no total"
       : (e.feitos ? "Conclua a Graça Diária de hoje para começar uma nova sequência." : "Conclua a Graça Diária para começar sua sequência.");
     if (avisarNovas && novas.length) avisar("Nova conquista: " + novas[novas.length - 1].ico + " " + novas[novas.length - 1].nome + "!");
   }
