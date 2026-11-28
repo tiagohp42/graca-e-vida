@@ -31,6 +31,9 @@ import { Files } from "files-sdk";
 import { neon } from "files-sdk/neon";
 import { createHash, randomBytes } from "node:crypto";
 import { handleAuthProxyRequest } from "@neon/auth/server";
+import Anthropic from "@anthropic-ai/sdk";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { z } from "zod";
 
 const FUSO = "America/Sao_Paulo";
 const ORIGENS = [/^https:\/\/(www\.)?gracaevida\.com$/, /^https:\/\/tiagohp42\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
@@ -565,6 +568,73 @@ const podeDevocionais = async (c: Context, next: () => Promise<void>) => {
   if (!quem(c).perm.devocionais) return c.json({ ok: false, erro: "sem-permissao" }, 403);
   await next();
 };
+
+/* Preenchimento automático: o Felipe cola o texto e o Claude separa os campos, corrige o português
+   e cria o que faltar (quiz, desafio, pergunta...). Nada é publicado: só volta para o formulário revisar. */
+const ia = process.env.ANTHROPIC_API_KEY ? new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY }) : null;
+const PreenchimentoSchema = z.object({
+  titulo: z.string(),
+  versiculo_ref: z.string(),
+  versiculo: z.string(),
+  reflexao: z.string(),
+  oracao: z.string(),
+  pergunta: z.string(),
+  desafio: z.string(),
+  leituras: z.string(),
+  quiz_pergunta: z.string(),
+  quiz_opcao_a: z.string(),
+  quiz_opcao_b: z.string(),
+  quiz_opcao_c: z.string(),
+  quiz_correta: z.enum(["a", "b", "c"]),
+  quiz_explicacao: z.string(),
+  correcoes: z.array(z.string()),
+  avisos: z.array(z.string()),
+});
+const PROMPT_PREENCHER = `Você ajuda a equipe da Comunidade Graça e Vida (igreja evangélica em Telêmaco Borba, PR) a publicar a "Graça Diária", um devocional curto de segunda a sexta, lido principalmente no celular por irmãos de todas as idades.
+
+O diácono Felipe manda o texto do devocional como escreveu: às vezes completo, às vezes só um rascunho com título, versículo base e a reflexão. Sua tarefa é transformar esse texto nos campos do formulário.
+
+Regras:
+- Bíblia: sempre a versão Almeida Revista e Corrigida (ARC). Se o Felipe colou o texto do versículo, mantenha as palavras dele (só corrija erro de digitação evidente). Se ele mandou só a referência, escreva o texto ARC dessa referência e avise em "avisos" que é preciso conferir o versículo na Bíblia ARC antes de agendar.
+- Referência no formato "Livro capítulo:versículo" (ex.: "Lamentações 3:22-23"), com o nome do livro por extenso em português.
+- Reflexão: é o texto do Felipe. Corrija ortografia, acentuação, pontuação e concordância, e reescreva frases confusas ou longas demais para ficarem claras, sem mudar a mensagem, o tom pastoral nem o jeito dele falar. Não acrescente ideias, histórias ou versículos que ele não trouxe. Separe os parágrafos com uma linha em branco. Não use markdown, títulos nem listas.
+- Título: use o do Felipe (corrigido). Se não houver, crie um curto (até 6 palavras) a partir da mensagem.
+- Oração, pergunta para conversar em família ou na célula, e desafio do dia: use o que o Felipe escreveu (corrigido). O que ele não mandou, crie você, curto e ligado à reflexão: oração de 2 a 4 frases em primeira pessoa; uma pergunta aberta; um desafio prático que dê para fazer hoje.
+- Leituras do dia: as passagens que ele indicar; se não indicar, sugira 1 ou 2 passagens ligadas ao tema, separadas por ponto e vírgula (ex.: "Salmo 23; João 10:1-18").
+- Graça Quiz: uma pergunta sobre a Bíblia ligada ao versículo ou ao tema do dia, com 3 opções curtas (só uma certa, sem pegadinha) e uma explicação de 1 a 2 frases. Use o quiz do Felipe se ele mandar. Varie a posição da resposta certa.
+- "correcoes": liste, em frases curtas e simples, as principais mudanças que você fez no texto do Felipe (ex.: "Corrigi 'concerteza' para 'com certeza'", "Dividi a frase longa do 2º parágrafo"). Se não precisou mudar nada, deixe vazia.
+- "avisos": o que o Felipe precisa conferir antes de agendar (versículo escrito por você, partes que você criou, algo que pareceu teologicamente estranho ou ambíguo no texto). Mencione quais campos você criou.
+- Escreva em português do Brasil. Nada de emojis.`;
+
+app.post("/admin/devocionais/preencher", podeDevocionais, async (c) => {
+  const a = quem(c);
+  if (!ia) return c.json({ ok: false, erro: "ia-sem-chave" }, 503);
+  const { texto } = await c.req.json<{ texto?: string }>().catch(() => ({ texto: "" }));
+  const t = txt(texto, 12000);
+  if (t.length < 40) return c.json({ ok: false, erro: "texto-curto" }, 400);
+  // Freio contra uso exagerado: até 30 preenchimentos por pessoa por dia
+  const { rows: [uso] } = await pool.query(
+    "SELECT count(*)::int AS n FROM atividades WHERE user_id = $1 AND acao = 'usou o preenchimento automático' AND quando > now() - interval '1 day'", [a.id]);
+  if (uso.n >= 30) return c.json({ ok: false, erro: "limite-ia" }, 429);
+  try {
+    const r = await ia.beta.messages.parse({
+      model: "claude-opus-5-5",
+      max_tokens: 16000,
+      output_config: { effort: "medium", format: betaZodOutputFormat(PreenchimentoSchema) },
+      // Se o modelo principal recusar, a própria API tenta de novo num modelo reserva
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      system: PROMPT_PREENCHER,
+      messages: [{ role: "user", content: "Texto do Felipe:\n\n<texto>\n" + t + "\n</texto>" }],
+    });
+    if (r.stop_reason === "refusal" || !r.parsed_output) return c.json({ ok: false, erro: "ia-falhou" }, 502);
+    await registrar(a, "usou o preenchimento automático", r.parsed_output.titulo || null, { tokens: r.usage.input_tokens + r.usage.output_tokens });
+    return c.json({ ok: true, campos: r.parsed_output });
+  } catch (e) {
+    console.error("preencher:", e instanceof Anthropic.APIError ? `${e.status} ${e.message}` : String(e));
+    return c.json({ ok: false, erro: "ia-falhou" }, 502);
+  }
+});
 
 app.get("/admin/devocionais", podeDevocionais, async (c) => {
   // De 3 semanas atrás até 6 semanas à frente (ou o mês pedido: ?mes=AAAA-MM)

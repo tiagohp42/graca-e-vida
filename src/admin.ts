@@ -434,6 +434,7 @@ function preencherDev(dia: string) {
   const f = formDev.elements;
   const set = (n: string, val: unknown) => { (f.namedItem(n) as HTMLInputElement).value = val == null ? "" : String(val); };
   set("id", v?.id); set("data", dia);
+  $("[data-dev-ia-res]").hidden = true;
   if (v) CAMPOS_DEV.forEach((k) => set(k, v[k]));
   $("[data-dev-titulo-form]").textContent = (v ? "Editar" : "Escrever") + " a Graça Diária de " + diaBonito(dia).toLowerCase();
   $("[data-dev-quem]").textContent = v ? "Escrito por " + v.criado_por + (v.atualizado_por ? " · última edição por " + v.atualizado_por : "") : "";
@@ -472,6 +473,37 @@ async function salvarDev(situacao: "rascunho" | "agendado") {
     status.textContent = situacao === "agendado" ? "Agendada! ✅" : "Rascunho salvo. Ainda não aparece no site.";
   } catch (x) { status.textContent = ERROS_DEV[(x as Error).message] || "Não conseguimos salvar agora. Tente de novo."; }
 }
+// Preenchimento automático: manda o texto colado para a API (Claude) e preenche o formulário para revisar
+const ERROS_IA: Record<string, string> = {
+  "ia-sem-chave": "O preenchimento automático ainda não foi configurado. Fale com o responsável pelo site.",
+  "texto-curto": "Cole o texto completo do devocional (pelo menos algumas frases).",
+  "limite-ia": "Você já usou o preenchimento automático muitas vezes hoje. Tente amanhã ou preencha à mão.",
+  "ia-falhou": "Não conseguimos preencher agora. Tente de novo em instantes ou preencha à mão.",
+};
+$("[data-dev-preencher]").addEventListener("click", async () => {
+  const caixa = $<HTMLTextAreaElement>("[data-dev-colar]"), botao = $<HTMLButtonElement>("[data-dev-preencher]"), res = $("[data-dev-ia-res]");
+  const texto = caixa.value.trim();
+  if (texto.length < 40) { res.hidden = false; res.textContent = ERROS_IA["texto-curto"]; return; }
+  const f = formDev.elements;
+  const valor = (n: string) => (f.namedItem(n) as HTMLInputElement).value.trim();
+  if (CAMPOS_DEV.some((k) => k !== "quiz_correta" && valor(k)) && !confirm("Substituir o que já está escrito no formulário pelo preenchimento automático?")) return;
+  botao.disabled = true; botao.textContent = "Preenchendo… (pode levar até 1 minuto)";
+  res.hidden = false; res.textContent = "Lendo o texto, corrigindo e montando os campos…";
+  try {
+    const { campos } = await api("/admin/devocionais/preencher", { method: "POST", body: JSON.stringify({ texto }) });
+    CAMPOS_DEV.forEach((k) => { (f.namedItem(k) as HTMLInputElement).value = campos[k] ?? ""; });
+    const lista = (titulo: string, itens: string[], cls = "") => itens.length
+      ? "<h4>" + titulo + "</h4><ul" + (cls ? ' class="' + cls + '"' : "") + ">" + itens.map((i) => "<li>" + esc(i) + "</li>").join("") + "</ul>" : "";
+    res.innerHTML = "<strong>Pronto! Revise os campos abaixo antes de agendar.</strong>" +
+      lista("Confira antes de agendar", campos.avisos || [], "aviso-ia") + lista("O que foi corrigido", campos.correcoes || []);
+    (f.namedItem("titulo") as HTMLInputElement).scrollIntoView({ behavior: "smooth", block: "center" });
+  } catch (x) {
+    res.textContent = ERROS_IA[(x as Error).message] || ERROS_IA["ia-falhou"];
+  } finally {
+    botao.disabled = false; botao.textContent = "✨ Preencher automaticamente";
+  }
+});
+
 $("[data-dev-rascunho]").addEventListener("click", () => salvarDev("rascunho"));
 formDev.addEventListener("submit", (e) => { e.preventDefault(); salvarDev("agendado"); });
 $("[data-dev-cancelar]").addEventListener("click", () => { formDev.hidden = true; });

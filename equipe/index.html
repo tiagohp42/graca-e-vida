@@ -86,6 +86,12 @@
   .adm table.cartoes tr.hoje{background:#fff8e6}
   .adm [data-form-dev] textarea{font-size:16px;line-height:1.6}
   .adm [data-form-dev] .dev-sub{font-size:1.1rem;margin:22px 0 10px}
+  .adm .dev-auto{display:flex;flex-direction:column;gap:10px;background:#faf5ea;border:1px dashed #d8c9a6;border-radius:12px;padding:14px;margin:6px 0 18px}
+  .adm .dev-auto .btn{align-self:flex-start;min-height:44px}
+  .adm .dev-ia-res{font-size:14px;line-height:1.5;background:#fff;border-radius:10px;padding:12px 14px}
+  .adm .dev-ia-res h4{margin:6px 0 4px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:#865F18}
+  .adm .dev-ia-res ul{margin:0 0 6px;padding-left:18px}
+  .adm .dev-ia-res .aviso-ia{color:#8a3b12}
   .adm [data-form-dev] .dev-sub .opc{font-family:var(--fonte-corpo,inherit);font-size:.8rem;font-weight:400}
   .adm .tag.est-vazio{background:#f3efe7;color:#8a7f70}
   .previa-dev h3{font-family:var(--serif);font-size:30px;line-height:1.15;margin:4px 0 12px}
@@ -211,6 +217,12 @@
       <form class="cartao" data-form-dev hidden>
         <h2 data-dev-titulo-form>Escrever</h2>
         <p class="msg" data-dev-quem></p>
+        <div class="dev-auto">
+          <label class="lbl" for="dv-colar">✨ Preenchimento automático <span class="opc">(cole o texto do jeito que você escreveu: título, versículo, reflexão… A IA separa os campos, corrige o português, deixa as frases mais claras e cria o quiz, a pergunta e o desafio que faltarem. Depois é só revisar.)</span></label>
+          <textarea id="dv-colar" data-dev-colar rows="6" maxlength="12000" placeholder="Cole aqui o texto do devocional"></textarea>
+          <button class="btn btn-ouro btn-sm" type="button" data-dev-preencher>✨ Preencher automaticamente</button>
+          <div class="dev-ia-res" data-dev-ia-res hidden aria-live="polite"></div>
+        </div>
         <input type="hidden" name="id">
         <div class="grade">
           <div class="campo"><label class="lbl" for="dv-data">Dia *</label><input id="dv-data" name="data" type="date" required></div>

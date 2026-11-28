@@ -19,6 +19,8 @@ export default defineConfig({
         REALTIME_SECRET: process.env.NEON_REALTIME_SECRET!,
         // Assina o cache de sessão do login pelo próprio domínio (proxy do Neon Better Auth)
         AUTH_COOKIE_SECRET: process.env.AUTH_COOKIE_SECRET!,
+        // Preenchimento automático da Graça Diária (Claude). Sem a chave, o botão avisa que não está configurado.
+        ...(process.env.ANTHROPIC_API_KEY ? { ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY } : {}),
         // Só nas branches de teste (Preview da Vercel); em produção fica vazio
         ...(process.env.ORIGENS_EXTRA ? { ORIGENS_EXTRA: process.env.ORIGENS_EXTRA } : {}),
       },
