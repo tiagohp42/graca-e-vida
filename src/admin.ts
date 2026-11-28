@@ -150,6 +150,16 @@ async function jwt(): Promise<string> {
     const t = data && "session" in data ? data.session?.token : "";
     if (t && t.split(".").length === 3) return t;
   } catch { /* tenta o outro jeito */ }
+  // Logo depois de criar a conta a sessão guardada no navegador vem sem o JWT:
+  // busca a sessão de novo direto no Neon Auth (sem cache), que devolve o JWT no cabeçalho.
+  try {
+    const { data } = await (auth.getSession as (o: unknown) => ReturnType<typeof auth.getSession>)({
+      query: { disableCookieCache: "true" },
+      fetchOptions: { headers: { "X-Force-Fetch": "1" } },
+    });
+    const t = data && "session" in data ? data.session?.token : "";
+    if (t && t.split(".").length === 3) return t;
+  } catch { /* tenta o último jeito */ }
   try { return (await auth.token())?.data?.token || ""; } catch { return ""; }
 }
 
@@ -748,10 +758,14 @@ async function mostrar() {
   }
 
   if (convite) {
+    // O link só sai do endereço quando o convite foi usado (ou não vale mais); se falhar, dá para tentar de novo
+    let usado = true;
     try { await api("/convite/aceitar", { method: "POST", body: JSON.stringify({ token: convite }) }); }
-    catch { status.textContent = ""; }
-    convite = null;
-    history.replaceState(null, "", BASE);
+    catch (e) { status.textContent = ""; usado = (e as Error).message === "convite-invalido"; }
+    if (usado) {
+      convite = null;
+      history.replaceState(null, "", BASE);
+    }
   }
 
   let falha = 0;
@@ -798,6 +812,8 @@ cadastro.addEventListener("submit", async (e) => {
     erroCadastro.hidden = false;
     return;
   }
+  // Entra com a conta recém-criada pelo mesmo caminho do login normal (que já traz o JWT)
+  await auth.signIn.email({ email: String(fd.get("email")), password: String(fd.get("senha")) }).catch(() => null);
   await mostrar();
 });
 
