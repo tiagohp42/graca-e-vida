@@ -22,6 +22,7 @@
   .adm form.login{max-width:400px;margin:0 auto;display:flex;flex-direction:column;gap:12px;background:#fff;padding:28px;border-radius:14px;border:1px solid var(--borda);box-shadow:0 10px 30px rgba(23,18,13,.06)}
   .adm form.login .btn{width:100%}
   .adm form.login .lbl{margin-top:4px}
+  .adm form.login [data-senha-passo2]{display:flex;flex-direction:column;gap:12px}
   .adm input{font:inherit;padding:12px;border:1.5px solid var(--borda);border-radius:8px}
   .adm .abas{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
   .adm .abas button[aria-pressed=true]{background:var(--preto);color:#fff}
@@ -138,7 +139,24 @@
     <input id="ad-senha" name="senha" type="password" autocomplete="current-password" required minlength="8">
     <button class="btn btn-preto" type="submit">Entrar</button>
     <button class="link-btn" type="button" data-ir-cadastro hidden>Ainda não tenho conta</button>
+    <button class="link-btn" type="button" data-ir-senha>Esqueci minha senha</button>
     <p class="msg erro" data-erro hidden></p>
+  </form>
+
+  <!-- Esqueci minha senha: manda um código para o e-mail e a pessoa cria a senha nova -->
+  <form class="login" data-senha hidden novalidate>
+    <p class="msg" data-senha-msg>Digite o e-mail da sua conta. Vamos mandar um código para você criar uma senha nova.</p>
+    <label class="lbl" for="rs-email">E-mail</label>
+    <input id="rs-email" name="email" type="email" autocomplete="username" required>
+    <div data-senha-passo2 hidden>
+      <label class="lbl" for="rs-codigo">Código que chegou no e-mail</label>
+      <input id="rs-codigo" name="codigo" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10">
+      <label class="lbl" for="rs-senha">Senha nova (mínimo 8 caracteres)</label>
+      <input id="rs-senha" name="senha" type="password" autocomplete="new-password" minlength="8">
+    </div>
+    <button class="btn btn-preto" type="submit" data-senha-botao>Enviar código</button>
+    <button class="link-btn" type="button" data-senha-voltar>Voltar para o login</button>
+    <p class="msg erro" data-erro-senha hidden></p>
   </form>
 
   <!-- Só aparece com um link de convite válido (?convite=...) -->

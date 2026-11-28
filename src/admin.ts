@@ -724,6 +724,7 @@ async function carregarHistorico() {
 function telaLogin(msg?: string) {
   login.hidden = false;
   cadastro.hidden = true;
+  formSenha.hidden = true;
   if (msg) { erro.textContent = msg; erro.hidden = false; }
 }
 
@@ -732,6 +733,7 @@ async function mostrar() {
   const user = s && "user" in s ? s.user : null;
   painel.hidden = true;
   login.hidden = true;
+  formSenha.hidden = true;
   cadastro.hidden = true;
   sair.hidden = !user;
   $("[data-titulo]").classList.toggle("so-login", true);
@@ -819,6 +821,54 @@ cadastro.addEventListener("submit", async (e) => {
 
 $("[data-ir-login]").addEventListener("click", () => { cadastro.hidden = true; login.hidden = false; });
 $("[data-ir-cadastro]").addEventListener("click", () => { login.hidden = true; cadastro.hidden = false; });
+/* Esqueci minha senha: código por e-mail (Neon Auth, e-mail OTP) e senha nova */
+type EmailOtp = {
+  sendVerificationOtp(b: { email: string; type: "forget-password" }): Res;
+  resetPassword(b: { email: string; otp: string; password: string }): Res;
+};
+const emailOtp = (auth as unknown as { emailOtp: EmailOtp }).emailOtp;
+const formSenha = $<HTMLFormElement>("[data-senha]");
+const erroSenha = $("[data-erro-senha]");
+const passo2 = $("[data-senha-passo2]");
+const botaoSenha = $<HTMLButtonElement>("[data-senha-botao]");
+function abrirSenha() {
+  login.hidden = true; cadastro.hidden = true; formSenha.hidden = false;
+  passo2.hidden = true; erroSenha.hidden = true; botaoSenha.textContent = "Enviar código";
+  $("[data-senha-msg]").textContent = "Digite o e-mail da sua conta. Vamos mandar um código para você criar uma senha nova.";
+  (formSenha.elements.namedItem("email") as HTMLInputElement).value = (login.elements.namedItem("email") as HTMLInputElement).value;
+}
+$("[data-ir-senha]").addEventListener("click", abrirSenha);
+$("[data-senha-voltar]").addEventListener("click", () => telaLogin());
+formSenha.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  erroSenha.hidden = true;
+  const campo = (n: string) => (formSenha.elements.namedItem(n) as HTMLInputElement).value.trim();
+  const email = campo("email").toLowerCase();
+  const falhou = (t: string) => { erroSenha.textContent = t; erroSenha.hidden = false; botaoSenha.disabled = false; };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return falhou("Digite um e-mail válido.");
+  botaoSenha.disabled = true;
+  if (passo2.hidden) {
+    const { error } = await emailOtp.sendVerificationOtp({ email, type: "forget-password" });
+    if (error) return falhou(error.message || "Não conseguimos enviar o código agora. Tente de novo.");
+    passo2.hidden = false;
+    botaoSenha.textContent = "Salvar senha nova e entrar";
+    $("[data-senha-msg]").textContent = "Se esse e-mail tiver conta, chegou um código (veja também o spam; o remetente é Neon Auth). Digite o código e a senha nova.";
+    botaoSenha.disabled = false;
+    (formSenha.elements.namedItem("codigo") as HTMLInputElement).focus();
+    return;
+  }
+  const otp = campo("codigo"), password = (formSenha.elements.namedItem("senha") as HTMLInputElement).value;
+  if (!otp) return falhou("Digite o código que chegou no e-mail.");
+  if (password.length < 8) return falhou("A senha nova precisa ter pelo menos 8 caracteres.");
+  const { error } = await emailOtp.resetPassword({ email, otp, password });
+  if (error) return falhou(/otp|code|invalid|expired/i.test(error.message || "") ? "Código errado ou vencido. Confira ou peça outro código." : error.message || "Não foi possível trocar a senha.");
+  const r = await auth.signIn.email({ email, password });
+  botaoSenha.disabled = false;
+  formSenha.reset();
+  if (r.error) return telaLogin("Senha trocada! Agora entre com a senha nova.");
+  await mostrar();
+});
+
 sair.addEventListener("click", async () => { await auth.signOut(); location.reload(); });
 
 mostrar();
