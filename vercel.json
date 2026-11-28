@@ -2,9 +2,25 @@
   "buildCommand": "npm run build && node scripts/vercel-public.mjs",
   "outputDirectory": "public",
   "routes": [
-    { "src": "/api/auth/(.*)", "dest": "https://br-patient-silence-bd1vilfb-api.compute.c-8.us-east-2.aws.neon.tech/auth/$1" },
-    { "handle": "filesystem" },
-    { "src": "/equipe/(pedidos|visitantes|inscricoes|eventos|usuarios|historico)(/[0-9]*)?/?", "dest": "/equipe/index.html" },
-    { "src": "/(.*)", "status": 404, "dest": "/404.html" }
+    {
+      "src": "/api/auth/(.*)",
+      "dest": "https://br-patient-silence-bd1vilfb-api.compute.c-8.us-east-2.aws.neon.tech/auth/$1"
+    },
+    {
+      "handle": "filesystem"
+    },
+    {
+      "src": "/devocional/[0-9]{4}-[0-9]{2}-[0-9]{2}/?",
+      "dest": "/devocional/index.html"
+    },
+    {
+      "src": "/equipe/(pedidos|visitantes|inscricoes|graca-diaria|eventos|usuarios|historico)(/[0-9]*)?/?",
+      "dest": "/equipe/index.html"
+    },
+    {
+      "src": "/(.*)",
+      "status": 404,
+      "dest": "/404.html"
+    }
   ]
 }

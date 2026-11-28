@@ -152,23 +152,26 @@ async function salvar(d: Record<string, unknown>): Promise<string | null> {
 
 /* ---------- admin ---------- */
 type Usuario = { id: string; email: string; nome: string; iat: number };
-type Nivel = "super" | "admin" | "editor" | "tesouraria" | "lider" | "midia";
+type Nivel = "super" | "admin" | "editor" | "tesouraria" | "lider" | "midia" | "conteudo";
 type Permissoes = {
   tabelas: string[];      // abas de cadastros que pode ver
   mural: boolean;         // aprovar/tirar pedidos do mural
   eventos: boolean;       // criar e editar eventos
   exportar: boolean;      // exportar CSV das tabelas que vê
   usuarios: boolean;      // gerenciar a equipe (só super)
+  devocionais: boolean;   // escrever e agendar a Graça Diária
 };
 type Admin = Usuario & { super: boolean; dono: boolean; nivel: Nivel; perm: Permissoes };
 
 const NIVEIS: Record<Nivel, Permissoes> = {
-  super: { tabelas: ["oracao", "visitantes", "inscricoes"], mural: true, eventos: true, exportar: true, usuarios: true },
-  admin: { tabelas: ["oracao", "visitantes", "inscricoes"], mural: true, eventos: true, exportar: true, usuarios: false },
-  editor: { tabelas: ["oracao"], mural: true, eventos: true, exportar: false, usuarios: false },
-  tesouraria: { tabelas: ["inscricoes"], mural: false, eventos: false, exportar: true, usuarios: false },
-  lider: { tabelas: ["visitantes"], mural: false, eventos: false, exportar: false, usuarios: false },
-  midia: { tabelas: [], mural: false, eventos: true, exportar: false, usuarios: false },
+  super: { tabelas: ["oracao", "visitantes", "inscricoes"], mural: true, eventos: true, exportar: true, usuarios: true, devocionais: true },
+  admin: { tabelas: ["oracao", "visitantes", "inscricoes"], mural: true, eventos: true, exportar: true, usuarios: false, devocionais: true },
+  editor: { tabelas: ["oracao"], mural: true, eventos: true, exportar: false, usuarios: false, devocionais: false },
+  tesouraria: { tabelas: ["inscricoes"], mural: false, eventos: false, exportar: true, usuarios: false, devocionais: false },
+  lider: { tabelas: ["visitantes"], mural: false, eventos: false, exportar: false, usuarios: false, devocionais: false },
+  midia: { tabelas: [], mural: false, eventos: true, exportar: false, usuarios: false, devocionais: false },
+  // Graça Diária (Felipe): só escreve e agenda os devocionais
+  conteudo: { tabelas: [], mural: false, eventos: false, exportar: false, usuarios: false, devocionais: true },
 };
 const NOMES_NIVEL = Object.keys(NIVEIS) as Nivel[];
 
@@ -298,6 +301,12 @@ function csv(rows: Record<string, unknown>[]): string {
   return "﻿" + [cols.map((k) => ROTULOS_CSV[k] || k).join(";"), ...rows.map((r) => cols.map((k) => cel(k, r[k])).join(";"))].join("\r\n");
 }
 
+/* ---------- Graça Diária ---------- */
+const HOJE_SP = "(now() AT TIME ZONE 'America/Sao_Paulo')::date";
+const SQL_DEVOCIONAL = `SELECT to_char(data, 'YYYY-MM-DD') AS data, titulo, versiculo_ref, versiculo, reflexao, oracao, pergunta, desafio FROM devocionais`;
+const SQL_DEVOCIONAL_ADMIN = `SELECT id::text, to_char(data, 'YYYY-MM-DD') AS data, titulo, versiculo_ref, versiculo, reflexao, oracao, pergunta, desafio,
+  situacao, criado_por, atualizado_por, atualizado_em FROM devocionais`;
+
 /* ---------- eventos ---------- */
 const ARTE_URL = (process.env.AWS_ENDPOINT_URL_S3 || "").replace(/\/$/, "") + "/eventos/";
 const ARTE_TIPOS: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
@@ -324,6 +333,20 @@ app.onError((err, c) => {
 app.get("/", async (c) => {
   const acao = c.req.query("acao");
   if (acao === "mural") return c.json({ ok: true, pedidos: await mural() });
+  if (acao === "devocional") {
+    // Graça Diária: o do dia pedido (ou de hoje); se o dia não tiver, o último publicado antes dele.
+    // Publicado = agendado e com data até hoje no horário de Brasília (o de amanhã não aparece antes da meia-noite).
+    const pedido = data(c.req.query("data"));
+    const { rows } = await pool.query(
+      `${SQL_DEVOCIONAL} WHERE situacao = 'agendado' AND data <= ${HOJE_SP} AND data <= COALESCE($1::date, ${HOJE_SP})
+       ORDER BY data DESC LIMIT 1`, [pedido],
+    );
+    const recentes = await pool.query(
+      `SELECT to_char(data, 'YYYY-MM-DD') AS data, titulo FROM devocionais
+       WHERE situacao = 'agendado' AND data <= ${HOJE_SP} ORDER BY data DESC LIMIT 10`,
+    );
+    return c.json({ ok: true, devocional: rows[0] || null, hoje: (await pool.query(`SELECT to_char(${HOJE_SP}, 'YYYY-MM-DD') AS d`)).rows[0].d, recentes: recentes.rows });
+  }
   if (acao === "eventos") {
     const { rows } = await pool.query<Evento>(
       SQL_EVENTO + " WHERE publicado AND data >= (now() AT TIME ZONE 'America/Sao_Paulo')::date ORDER BY data, id LIMIT 30",
@@ -532,6 +555,74 @@ app.post("/admin/equipe/acao", soSuper, async (c) => {
     default:
       return c.json({ ok: false, erro: "acao-desconhecida" }, 400);
   }
+  return c.json({ ok: true });
+});
+
+/* ---------- Graça Diária (devocionais: Conteúdo, Admin, Super) ---------- */
+const podeDevocionais = async (c: Context, next: () => Promise<void>) => {
+  if (!quem(c).perm.devocionais) return c.json({ ok: false, erro: "sem-permissao" }, 403);
+  await next();
+};
+
+app.get("/admin/devocionais", podeDevocionais, async (c) => {
+  // De 3 semanas atrás até 6 semanas à frente (ou o mês pedido: ?mes=AAAA-MM)
+  const mes = /^\d{4}-\d{2}$/.test(c.req.query("mes") || "") ? c.req.query("mes") + "-01" : null;
+  const { rows } = await pool.query(
+    `${SQL_DEVOCIONAL_ADMIN} WHERE ($1::date IS NULL AND data BETWEEN ${HOJE_SP} - 21 AND ${HOJE_SP} + 42)
+       OR ($1::date IS NOT NULL AND date_trunc('month', data) = $1::date) ORDER BY data`, [mes],
+  );
+  return c.json({ ok: true, devocionais: rows, hoje: (await pool.query(`SELECT to_char(${HOJE_SP}, 'YYYY-MM-DD') AS d`)).rows[0].d });
+});
+
+app.get("/admin/devocionais/:id", podeDevocionais, async (c) => {
+  const id = c.req.param("id") || "";
+  if (!/^\d+$/.test(id)) return c.json({ ok: false, erro: "id-invalido" }, 400);
+  const { rows } = await pool.query(`${SQL_DEVOCIONAL_ADMIN} WHERE id = $1`, [id]);
+  return rows[0] ? c.json({ ok: true, devocional: rows[0] }) : c.json({ ok: false, erro: "nao-encontrado" }, 404);
+});
+
+app.post("/admin/devocionais", podeDevocionais, async (c) => {
+  const a = quem(c);
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const dia = data(d.data);
+  const campos = {
+    titulo: txt(d.titulo, 120), versiculo_ref: txt(d.versiculo_ref, 80), versiculo: txt(d.versiculo, 1200),
+    reflexao: txt(d.reflexao, 6000), oracao: txt(d.oracao, 1500) || null, pergunta: txt(d.pergunta, 400) || null, desafio: txt(d.desafio, 400) || null,
+  };
+  const situacao = d.situacao === "agendado" ? "agendado" : "rascunho";
+  if (!dia || !campos.titulo || !campos.versiculo_ref || !campos.versiculo || !campos.reflexao) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  const dow = new Date(dia + "T12:00:00Z").getUTCDay();
+  if (dow === 0 || dow === 6) return c.json({ ok: false, erro: "fim-de-semana" }, 400);
+  const id = txt(d.id, 20);
+  const valores = [dia, campos.titulo, campos.versiculo_ref, campos.versiculo, campos.reflexao, campos.oracao, campos.pergunta, campos.desafio, situacao, a.email];
+  try {
+    let linha: { id: string } | undefined;
+    if (/^\d+$/.test(id)) {
+      ({ rows: [linha] } = await pool.query(
+        `UPDATE devocionais SET data=$1, titulo=$2, versiculo_ref=$3, versiculo=$4, reflexao=$5, oracao=$6, pergunta=$7, desafio=$8,
+           situacao=$9, atualizado_por=$10, atualizado_em=now() WHERE id = $11 RETURNING id`, [...valores, id],
+      ));
+      if (!linha) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+    } else {
+      ({ rows: [linha] } = await pool.query(
+        `INSERT INTO devocionais (data, titulo, versiculo_ref, versiculo, reflexao, oracao, pergunta, desafio, situacao, criado_por)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, valores,
+      ));
+    }
+    await registrar(a, situacao === "agendado" ? "agendou Graça Diária" : "salvou rascunho da Graça Diária", campos.titulo, { data: dia, devocional: linha!.id });
+    return c.json({ ok: true, id: String(linha!.id) });
+  } catch (e) {
+    if ((e as { code?: string }).code === "23505") return c.json({ ok: false, erro: "dia-ocupado" }, 409);
+    throw e;
+  }
+});
+
+app.post("/admin/devocionais/:id/excluir", podeDevocionais, async (c) => {
+  const id = c.req.param("id") || "";
+  if (!/^\d+$/.test(id)) return c.json({ ok: false, erro: "id-invalido" }, 400);
+  const { rows } = await pool.query("DELETE FROM devocionais WHERE id = $1 RETURNING titulo, to_char(data, 'YYYY-MM-DD') AS data", [id]);
+  if (!rows[0]) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+  await registrar(quem(c), "excluiu Graça Diária", rows[0].titulo, { data: rows[0].data });
   return c.json({ ok: true });
 });
 

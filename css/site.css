@@ -25,8 +25,8 @@ p{margin:0}
 .topo nav{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;padding-top:10px;padding-bottom:10px}
 .marca{display:flex;align-items:center;padding-right:20px;border-right:1px solid rgba(255,255,255,.14);flex:none}
 .marca img{height:66px;width:auto;display:block}
-.links{flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap}
-.links a{color:#E9E2D6;text-decoration:none;font-size:14px;font-weight:500;padding:12px 9px;border-bottom:2px solid transparent}
+.links{flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap}
+.links a{color:#E9E2D6;text-decoration:none;font-size:14px;font-weight:500;padding:12px 6px;border-bottom:2px solid transparent}
 .links a:hover{color:#fff}
 .links a[aria-current=page]{color:#fff;font-weight:600;border-bottom-color:var(--ouro)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:14px 22px;min-height:50px;border-radius:10px;font:inherit;font-size:15px;font-weight:700;text-decoration:none;cursor:pointer;border:0;line-height:1.2}
@@ -74,6 +74,8 @@ p{margin:0}
   .marca img{height:48px}
 }
 @media (min-width:521px){.cta-topo .curto{display:none}}
+/* Computador com menu cheio (9 links): botão curto até 1360px para tudo caber */
+@media (max-width:1360px){.cta-topo .longo{display:none}.cta-topo .curto{display:inline}}
 /* Celular: Contribua e Primeira vez? lado a lado, mais compactos e sem ícones */
 @media (max-width:440px){
   .topo nav{gap:6px}
@@ -463,3 +465,44 @@ body.menu-aberto .wa-flutuante{display:none}
 .aviso-verde{padding:12px 14px;border-radius:12px;background:#EEF3EC;border:1px solid #C9D8C4;font-size:13px;color:#24402A}
 .contrib-topo.missao{border-bottom-color:#5B8558}
 .faixa-missao{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px 32px;border-radius:18px;padding:clamp(22px,3vw,32px);background:linear-gradient(120deg,#22301F 0%,#0B0907 70%);color:#fff;border:1px solid rgba(225,198,106,.25)}
+
+/* ---------- Graça Diária (/devocional/) ---------- */
+.gd-wrap{max-width:760px;margin:0 auto;padding:clamp(28px,5vw,56px) 16px clamp(48px,7vw,80px)}
+.gd-estado{text-align:center;color:var(--texto2);font-size:17px;padding:32px 0}
+.gd{background:#fff;border-radius:18px;padding:clamp(22px,4.5vw,44px);box-shadow:0 10px 30px rgba(23,18,13,.06)}
+.gd-aviso{background:#fff8e6;border:1px solid #e9d49a;border-radius:10px;padding:12px 14px;margin:0 0 18px;font-size:15px}
+.gd-dia{font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--ouro-escuro);margin:0 0 6px}
+.gd-titulo{font-family:var(--serif);font-size:clamp(32px,5vw,44px);line-height:1.1;margin:0 0 20px}
+.gd-versiculo{margin:0 0 24px;padding:20px 22px;background:#faf5ea;border-left:4px solid var(--ouro);border-radius:10px}
+.gd-versiculo p{font-family:var(--serif);font-style:italic;font-size:clamp(22px,3.2vw,26px);line-height:1.4;margin:0}
+.gd-versiculo cite{display:block;margin-top:10px;font-style:normal;font-size:14px;font-weight:700;color:var(--ouro-escuro)}
+.gd-reflexao p,.gd-bloco p{font-size:18px;line-height:1.75;margin:0 0 16px}
+.gd-bloco{margin-top:8px}
+.gd-bloco h3,.gd-cartao h3{font-family:var(--sans);font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ouro-escuro);margin:18px 0 8px}
+.gd-cartoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:22px 0 4px}
+.gd-cartao{background:#faf5ea;border-radius:14px;padding:16px 18px}
+.gd-cartao h3{margin-top:6px}
+.gd-cartao p{margin:0;font-size:16px;line-height:1.6}
+.gd-icone{font-size:22px}
+.gd-acoes{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
+.gd-acoes .btn{flex:1 1 220px;min-height:52px}
+.gd-card-opcoes{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;padding:14px;border:1px dashed #d8c9a6;border-radius:12px}
+.gd-card-opcoes p{margin:0;font-size:14px;font-weight:700;flex:1 1 100%}
+.gd-card-opcoes .btn{min-height:46px;flex:1 1 200px}
+.gd-card-opcoes .gd-card-msg{font-weight:600;color:var(--texto2)}
+.gd-oracao{margin-top:18px;background:var(--preto);color:#fff;border-radius:16px;padding:24px;text-align:center}
+.gd-timer-titulo{font-family:var(--serif);font-size:28px;margin:0}
+.gd-timer-txt{color:#E9E2D6;margin:6px 0 4px}
+.gd-relogio{font-size:64px;font-weight:800;letter-spacing:.04em;color:var(--ouro);margin:6px 0 12px;font-variant-numeric:tabular-nums}
+.gd-timer-botoes{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.gd-timer-botoes .btn{min-height:46px}
+.gd-oracao .btn-borda{background:transparent;color:#fff;border-color:rgba(255,255,255,.6)}
+.gd-amem{margin:16px 0 0;color:#E9E2D6}
+.gd-amem a{color:var(--ouro)}
+.gd-anteriores{margin-top:28px}
+.gd-anteriores h3{font-family:var(--serif);font-size:26px;margin:0 0 10px}
+.gd-anteriores ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.gd-anteriores a{display:flex;flex-direction:column;gap:2px;background:#fff;border-radius:12px;padding:14px 16px;text-decoration:none;color:var(--texto);min-height:44px}
+.gd-anteriores a:hover{background:#fbf7ee}
+.gd-ant-dia{font-size:13px;font-weight:700;color:var(--ouro-escuro)}
+.gd-ant-titulo{font-weight:600}

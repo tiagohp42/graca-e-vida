@@ -26,25 +26,25 @@ const auth = createAuthClient(AUTH_URL) as VanillaBetterAuthClient & {
 };
 const authAdmin = (auth as unknown as { admin: AuthAdmin }).admin;
 
-type Perm = { tabelas: string[]; mural: boolean; eventos: boolean; exportar: boolean; usuarios: boolean };
+type Perm = { tabelas: string[]; mural: boolean; eventos: boolean; exportar: boolean; usuarios: boolean; devocionais: boolean };
 type Eu = { id: string; email: string; super: boolean; dono: boolean; nivel: string; perm: Perm };
 type Linha = Record<string, unknown>;
 
 const NIVEL: Record<string, string> = {
   super: "Super Admin", admin: "Admin", editor: "Editor de conteúdo",
-  tesouraria: "Tesouraria", lider: "Líder de célula", midia: "Mídia",
+  tesouraria: "Tesouraria", lider: "Líder de célula", midia: "Mídia", conteudo: "Conteúdo (Graça Diária)",
 };
 const ABAS: Record<string, string> = {
   oracao: "Pedidos de oração", visitantes: "Visitantes", inscricoes: "Inscrições",
-  eventos: "Eventos", equipe: "Usuários", historico: "Histórico",
+  devocionais: "Graça Diária", eventos: "Eventos", equipe: "Usuários", historico: "Histórico",
 };
 
 /* ---------- endereços: /equipe/<aba>/<id> (links diretos para notificações e app) ---------- */
 const BASE = "/equipe/";
-const SLUG: Record<string, string> = { oracao: "pedidos", visitantes: "visitantes", inscricoes: "inscricoes", eventos: "eventos", equipe: "usuarios", historico: "historico" };
+const SLUG: Record<string, string> = { oracao: "pedidos", visitantes: "visitantes", inscricoes: "inscricoes", eventos: "eventos", devocionais: "graca-diaria", equipe: "usuarios", historico: "historico" };
 const DO_SLUG: Record<string, string> = Object.fromEntries(Object.entries(SLUG).map(([k, v]) => [v, k]));
 function lerRota(): { aba?: string; id?: string } {
-  const m = location.pathname.match(/\/equipe\/([a-z]+)(?:\/(\d+))?/);
+  const m = location.pathname.match(/\/equipe\/([a-z-]+)(?:\/(\d+))?/);
   return m ? { aba: DO_SLUG[m[1]], id: m[2] } : {};
 }
 function marcarRota(a: string, id?: string, trocar = false) {
@@ -174,7 +174,7 @@ async function naConta(p: Res) {
 /* ---------- abas ---------- */
 function abasPermitidas(): string[] {
   const p = eu!.perm;
-  return [...p.tabelas, ...(p.eventos ? ["eventos"] : []), ...(p.usuarios ? ["equipe"] : []), "historico"];
+  return [...p.tabelas, ...(p.devocionais ? ["devocionais"] : []), ...(p.eventos ? ["eventos"] : []), ...(p.usuarios ? ["equipe"] : []), "historico"];
 }
 function montarAbas() {
   const lista = abasPermitidas();
@@ -201,6 +201,7 @@ function abrir(nova: string, id?: string, trocarUrl = false) {
     if (id) abrirFicha(id);
     return;
   }
+  if (aba === "devocionais") { formDev.hidden = true; return carregarDevocionais(); }
   if (aba === "eventos") return carregarEventos();
   if (aba === "equipe") return carregarEquipe();
   if (aba === "historico") return carregarHistorico();
@@ -368,6 +369,116 @@ setInterval(async () => {
   sessionStorage.setItem("cgv-saiu-inativo", "1");
   location.href = BASE;
 }, 60 * 1000);
+
+/* ---------- Graça Diária (devocionais de segunda a sexta) ---------- */
+type Devocional = {
+  id: string; data: string; titulo: string; versiculo_ref: string; versiculo: string; reflexao: string;
+  oracao: string | null; pergunta: string | null; desafio: string | null; situacao: string; criado_por: string; atualizado_por: string | null;
+};
+const formDev = $<HTMLFormElement>("[data-form-dev]");
+let devocionais: Devocional[] = [];
+let hojeSP = "";
+const DIA_SEMANA = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+const diaBonito = (iso: string) => { const [a, m, d] = iso.split("-").map(Number); const dt = new Date(Date.UTC(a, m - 1, d)); return DIA_SEMANA[dt.getUTCDay()] + ", " + String(d).padStart(2, "0") + "/" + String(m).padStart(2, "0"); };
+function situacaoDev(v?: Devocional): [string, string] {
+  if (!v) return ["Vazio", "vazio"];
+  if (v.situacao === "rascunho") return ["Rascunho", "aguardando"];
+  return v.data <= hojeSP ? ["Publicado", "mural"] : ["Agendado", "privado"];
+}
+// Próximos dias úteis (6 semanas) + os últimos 5 dias úteis, para enxergar o que falta escrever
+function diasUteis(): string[] {
+  const [a, m, d] = hojeSP.split("-").map(Number);
+  const out: string[] = [];
+  for (let i = -7; i <= 42; i++) {
+    const dt = new Date(Date.UTC(a, m - 1, d + i));
+    if (dt.getUTCDay() !== 0 && dt.getUTCDay() !== 6) out.push(dt.toISOString().slice(0, 10));
+  }
+  return out;
+}
+
+async function carregarDevocionais() {
+  status.textContent = "Carregando…";
+  try {
+    const j = await api("/admin/devocionais");
+    devocionais = j.devocionais; hojeSP = j.hoje;
+    const porDia = new Map(devocionais.map((v) => [v.data, v]));
+    const dias = diasUteis();
+    const faltam = dias.filter((d) => d >= hojeSP && !porDia.get(d)?.situacao?.startsWith("agend")).length;
+    $("[data-dev-lista]").innerHTML = '<table class="cartoes"><thead><tr><th>Dia</th><th>Situação</th><th>Título</th></tr></thead><tbody>' +
+      dias.map((d) => {
+        const v = porDia.get(d); const [t, c] = situacaoDev(v);
+        return '<tr data-dev-dia="' + d + '" tabindex="0"' + (d === hojeSP ? ' class="hoje"' : "") + '><td data-rotulo="Dia">' + diaBonito(d) + (d === hojeSP ? " · hoje" : "") +
+          '</td><td data-rotulo="Situação"><span class="tag est-' + c + '">' + t + '</span></td><td data-rotulo="Título">' + esc(v?.titulo || "—") + "</td></tr>";
+      }).join("") + "</tbody></table>";
+    status.textContent = faltam ? faltam + (faltam === 1 ? " dia útil" : " dias úteis") + " das próximas semanas ainda sem Graça Diária agendada." : "Todos os dias das próximas semanas já estão agendados. 🙌";
+  } catch { status.textContent = "Não conseguimos carregar a Graça Diária agora. Tente de novo."; }
+}
+
+function preencherDev(dia: string) {
+  const v = devocionais.find((x) => x.data === dia);
+  formDev.reset();
+  const f = formDev.elements;
+  const set = (n: string, val: unknown) => { (f.namedItem(n) as HTMLInputElement).value = val == null ? "" : String(val); };
+  set("id", v?.id); set("data", dia);
+  if (v) { set("titulo", v.titulo); set("versiculo_ref", v.versiculo_ref); set("versiculo", v.versiculo); set("reflexao", v.reflexao); set("oracao", v.oracao); set("pergunta", v.pergunta); set("desafio", v.desafio); }
+  $("[data-dev-titulo-form]").textContent = (v ? "Editar" : "Escrever") + " a Graça Diária de " + diaBonito(dia).toLowerCase();
+  $("[data-dev-quem]").textContent = v ? "Escrito por " + v.criado_por + (v.atualizado_por ? " · última edição por " + v.atualizado_por : "") : "";
+  $("[data-dev-excluir]").hidden = !v;
+  formDev.hidden = false;
+  formDev.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+$("[data-dev-lista]").addEventListener("click", (e) => {
+  const tr = (e.target as HTMLElement).closest<HTMLElement>("[data-dev-dia]");
+  if (tr) preencherDev(tr.dataset.devDia!);
+});
+$("[data-dev-lista]").addEventListener("keydown", (e) => {
+  const tr = (e.target as HTMLElement).closest<HTMLElement>("[data-dev-dia]");
+  if (tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); preencherDev(tr.dataset.devDia!); }
+});
+
+const ERROS_DEV: Record<string, string> = {
+  "dia-ocupado": "Já existe uma Graça Diária nesse dia. Escolha outra data ou edite a que já existe.",
+  "fim-de-semana": "A Graça Diária é de segunda a sexta. Escolha um dia útil.",
+  "faltam-dados": "Preencha data, título, referência, versículo e reflexão.",
+};
+async function salvarDev(situacao: "rascunho" | "agendado") {
+  if (!formDev.reportValidity()) return;
+  const fd = new FormData(formDev);
+  const dados: Record<string, unknown> = Object.fromEntries(fd.entries());
+  dados.situacao = situacao;
+  if (situacao === "agendado" && !confirm("Agendar esta Graça Diária? Ela aparece no site em " + diaBonito(String(dados.data)).toLowerCase() + ", à meia-noite.")) return;
+  status.textContent = "Salvando…";
+  try {
+    const { id } = await api("/admin/devocionais", { method: "POST", body: JSON.stringify(dados) });
+    (formDev.elements.namedItem("id") as HTMLInputElement).value = id;
+    status.textContent = situacao === "agendado" ? "Agendada! ✅" : "Rascunho salvo. Ainda não aparece no site.";
+    await carregarDevocionais();
+    status.textContent = situacao === "agendado" ? "Agendada! ✅" : "Rascunho salvo. Ainda não aparece no site.";
+  } catch (x) { status.textContent = ERROS_DEV[(x as Error).message] || "Não conseguimos salvar agora. Tente de novo."; }
+}
+$("[data-dev-rascunho]").addEventListener("click", () => salvarDev("rascunho"));
+formDev.addEventListener("submit", (e) => { e.preventDefault(); salvarDev("agendado"); });
+$("[data-dev-cancelar]").addEventListener("click", () => { formDev.hidden = true; });
+$("[data-dev-excluir]").addEventListener("click", async () => {
+  const id = (formDev.elements.namedItem("id") as HTMLInputElement).value;
+  if (!id || !confirm("Excluir esta Graça Diária? Não dá para desfazer.")) return;
+  try { await api("/admin/devocionais/" + id + "/excluir", { method: "POST" }); formDev.hidden = true; await carregarDevocionais(); status.textContent = "Excluída."; }
+  catch { status.textContent = "Não conseguimos excluir agora."; }
+});
+// Prévia: mostra como vai ficar no site antes de agendar (sem publicar nada)
+$("[data-dev-previa]").addEventListener("click", () => {
+  const fd = new FormData(formDev);
+  const g = (k: string) => esc(String(fd.get(k) || "").trim());
+  const par = (t: string) => t.split(/\n{2,}/).map((p) => "<p>" + p.replace(/\n/g, "<br>") + "</p>").join("");
+  const corpo = $("[data-ficha-corpo]", ficha);
+  corpo.innerHTML = '<div class="previa-dev"><p class="msg">Prévia · ' + esc(diaBonito(String(fd.get("data") || hojeSP))) + "</p><h3>" + g("titulo") + "</h3>" +
+    "<blockquote>“" + g("versiculo") + "”<cite>" + g("versiculo_ref") + " (ARC)</cite></blockquote>" + par(g("reflexao")) +
+    (g("oracao") ? "<h4>Oração</h4>" + par(g("oracao")) : "") + (g("pergunta") ? "<h4>Para conversar em família ou na célula</h4><p>" + g("pergunta") + "</p>" : "") +
+    (g("desafio") ? "<h4>Desafio do dia</h4><p>" + g("desafio") + "</p>" : "") + "</div>";
+  $("[data-ficha-acoes]", ficha).innerHTML = "";
+  if (!ficha.open) ficha.showModal();
+});
 
 /* ---------- eventos ---------- */
 type Evento = { id: string; titulo: string; descricao: string | null; data: string; horario: string | null; local: string | null; vagas: number | null; publicado: boolean; inscricao: boolean; arte: string | null };

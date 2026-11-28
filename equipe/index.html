@@ -81,6 +81,15 @@
   dialog.ficha .topo-ficha{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid #eee4d2;position:sticky;top:0;background:#fff}
   dialog.ficha h2{font-family:var(--serif);font-size:24px;margin:0}
   dialog.ficha .corpo{padding:6px 18px 4px}
+  /* Graça Diária */
+  .adm table.cartoes tr.hoje{background:#fff8e6}
+  .adm [data-form-dev] textarea{font-size:16px;line-height:1.6}
+  .adm .tag.est-vazio{background:#f3efe7;color:#8a7f70}
+  .previa-dev h3{font-family:var(--serif);font-size:30px;line-height:1.15;margin:4px 0 12px}
+  .previa-dev h4{margin:18px 0 6px;font-size:15px;color:var(--ouro-escuro)}
+  .previa-dev p{margin:0 0 12px;line-height:1.7}
+  .previa-dev blockquote{margin:0 0 16px;padding:14px 16px;background:#faf5ea;border-left:4px solid var(--ouro);border-radius:8px;font-family:var(--serif);font-size:20px;line-height:1.45}
+  .previa-dev cite{display:block;margin-top:8px;font-family:var(--sans);font-style:normal;font-size:13px;font-weight:700;color:var(--ouro-escuro)}
   dialog.ficha .tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;background:#efe6d2;white-space:nowrap}
   dialog.ficha .ficha-dados{display:grid;grid-template-columns:150px 1fr;gap:8px 14px;margin:8px 0 14px;font-size:15px}
   dialog.ficha dt{font-weight:700;color:var(--texto2)}
@@ -172,6 +181,37 @@
     </section>
 
     <!-- Eventos -->
+    <!-- Graça Diária: devocional de segunda a sexta -->
+    <section class="equipe" data-sec="devocionais" hidden>
+      <div class="cartao">
+        <h2>Graça Diária</h2>
+        <p class="msg">Um devocional por dia útil (segunda a sexta), na versão <strong>ARC</strong>. O que está <strong>agendado</strong> aparece no site à meia-noite do dia; o <strong>rascunho</strong> não aparece. Toque num dia para escrever.</p>
+        <div class="tabela" data-dev-lista></div>
+      </div>
+      <form class="cartao" data-form-dev hidden>
+        <h2 data-dev-titulo-form>Escrever</h2>
+        <p class="msg" data-dev-quem></p>
+        <input type="hidden" name="id">
+        <div class="grade">
+          <div class="campo"><label class="lbl" for="dv-data">Dia *</label><input id="dv-data" name="data" type="date" required></div>
+          <div class="campo largo"><label class="lbl" for="dv-t">Título *</label><input id="dv-t" name="titulo" required maxlength="120" placeholder="Nova a cada manhã"></div>
+          <div class="campo"><label class="lbl" for="dv-ref">Referência *</label><input id="dv-ref" name="versiculo_ref" required maxlength="80" placeholder="Lamentações 3:22-23"></div>
+          <div class="campo largo"><label class="lbl" for="dv-v">Versículo (ARC) *</label><textarea id="dv-v" name="versiculo" required maxlength="1200" rows="3"></textarea></div>
+          <div class="campo largo"><label class="lbl" for="dv-r">Reflexão * <span class="opc">(deixe uma linha em branco entre os parágrafos)</span></label><textarea id="dv-r" name="reflexao" required maxlength="6000" rows="10"></textarea></div>
+          <div class="campo largo"><label class="lbl" for="dv-o">Oração</label><textarea id="dv-o" name="oracao" maxlength="1500" rows="3"></textarea></div>
+          <div class="campo largo"><label class="lbl" for="dv-p">Pergunta para a família ou a célula</label><input id="dv-p" name="pergunta" maxlength="400"></div>
+          <div class="campo largo"><label class="lbl" for="dv-d">Desafio do dia</label><input id="dv-d" name="desafio" maxlength="400"></div>
+        </div>
+        <div class="linha-botoes">
+          <button class="btn btn-preto btn-sm" type="submit">Agendar</button>
+          <button class="btn btn-borda btn-sm" type="button" data-dev-rascunho>Salvar rascunho</button>
+          <button class="btn btn-borda btn-sm" type="button" data-dev-previa>Ver como vai ficar</button>
+          <button class="btn btn-borda btn-sm" type="button" data-dev-cancelar>Fechar</button>
+          <button class="btn btn-borda btn-sm perigo" type="button" data-dev-excluir hidden>Excluir</button>
+        </div>
+      </form>
+    </section>
+
     <section class="equipe" data-sec="eventos" hidden>
       <form class="cartao" data-form-evento>
         <h2 data-ev-titulo-form>Novo evento</h2>
