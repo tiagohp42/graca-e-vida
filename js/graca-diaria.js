@@ -49,7 +49,7 @@
       $("[data-gd-titulo]").textContent = v.titulo;
       $("[data-gd-versiculo]").textContent = "“" + v.versiculo + "”";
       $("[data-gd-ref]").textContent = v.versiculo_ref + " (ARC)";
-      paragrafos($("[data-gd-reflexao]"), v.reflexao);
+      pintarReflexao();
       mostrarBloco("[data-gd-bloco-oracao]", v.oracao, "[data-gd-oracao]");
       mostrarBloco("[data-gd-bloco-pergunta]", v.pergunta, "[data-gd-pergunta]");
       mostrarBloco("[data-gd-bloco-desafio]", v.desafio, "[data-gd-desafio]");
@@ -60,6 +60,7 @@
       else if (pedido && pedido !== v.data) { aviso.textContent = "Não teve Graça Diária em " + dataCurta(pedido) + ". Esta é a mais recente antes dessa data."; aviso.hidden = false; }
       else if (!pedido && v.data !== j.hoje && (dow === 0 || dow === 6)) { aviso.textContent = "Bom fim de semana! A próxima Graça Diária chega na segunda-feira. Enquanto isso, releia a de sexta. ☀️"; aviso.hidden = false; }
       document.title = v.titulo + " · Graça Diária · Comunidade Graça e Vida";
+      montarExercicios(v, j);
       // Dias anteriores
       var lista = (j.recentes || []).filter(function (x) { return x.data !== v.data; }).slice(0, 7);
       var ul = $("[data-gd-lista]"); ul.textContent = "";
@@ -168,6 +169,237 @@
   $("[data-gd-timer-zerar]").addEventListener("click", function () {
     parar(); resta = TOTAL; pintar(); botao.textContent = "Começar"; $("[data-gd-amem]").hidden = true;
   });
+
+  /* ---------- guardado só neste celular (nada vai para o servidor) ---------- */
+  var CHAVE = "cgv-graca-diaria";
+  var memoria = (function () {
+    try { var m = JSON.parse(localStorage.getItem(CHAVE) || "null"); if (m && m.dias) return m; } catch (e) { /* sem armazenamento */ }
+    return { dias: {} };
+  })();
+  function doDia(d) { return memoria.dias[d] || (memoria.dias[d] = {}); }
+  function guardar() { try { localStorage.setItem(CHAVE, JSON.stringify(memoria)); } catch (e) { /* modo anônimo etc. */ } }
+  var toastTimer = null;
+  function avisar(t) {
+    var el = $("[data-gd-toast]"); el.textContent = t; el.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.hidden = true; }, 3800);
+  }
+
+  /* ---------- Marque o trecho (grifos na reflexão) ---------- */
+  var reflexao = $("[data-gd-reflexao]");
+  var botaoGrifar = $("[data-gd-grifar]");
+  var selecao = null, selTimer = null;
+  function paragrafosDaReflexao() {
+    return String(atual.reflexao || "").replace(/\r\n?/g, "\n").split(/\n{2,}/).filter(function (t) { return t.trim(); });
+  }
+  function juntar(faixas) {
+    var out = [];
+    faixas.slice().sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).forEach(function (f) {
+      var u = out[out.length - 1];
+      if (u && u[0] === f[0] && f[1] <= u[2]) u[2] = Math.max(u[2], f[2]); else out.push(f.slice());
+    });
+    return out;
+  }
+  function addTexto(pai, s) {
+    s.split("\n").forEach(function (linha, i) { if (i) pai.appendChild(document.createElement("br")); if (linha) pai.appendChild(document.createTextNode(linha)); });
+  }
+  function pintarReflexao() {
+    var grifos = juntar(doDia(atual.data).grifos || []);
+    reflexao.textContent = "";
+    paragrafosDaReflexao().forEach(function (t, i) {
+      var p = document.createElement("p"), pos = 0;
+      grifos.filter(function (g) { return g[0] === i; }).forEach(function (g) {
+        var s = Math.min(g[1], t.length), e = Math.min(g[2], t.length);
+        if (e <= s) return;
+        if (s > pos) addTexto(p, t.slice(pos, s));
+        var m = document.createElement("mark"); m.setAttribute("data-p", i); m.setAttribute("data-s", s); m.setAttribute("data-e", e);
+        m.title = "Toque para tirar o grifo";
+        addTexto(m, t.slice(s, e)); p.appendChild(m); pos = e;
+      });
+      if (pos < t.length) addTexto(p, t.slice(pos));
+      reflexao.appendChild(p);
+    });
+  }
+  function paragrafoDe(n) {
+    while (n && n !== reflexao) { if (n.parentNode === reflexao) return n; n = n.parentNode; }
+    return null;
+  }
+  // Posição no texto do parágrafo (cada quebra de linha conta 1, como no texto original)
+  function posicao(p, node, off) {
+    var r = document.createRange(); r.setStart(p, 0); r.setEnd(node, off);
+    var f = r.cloneContents(); return f.textContent.length + f.querySelectorAll("br").length;
+  }
+  function tamanho(p) { return p.textContent.length + p.querySelectorAll("br").length; }
+  function verSelecao() {
+    var s = window.getSelection(); selecao = null;
+    if (!atual || !s || s.isCollapsed || !s.rangeCount) { botaoGrifar.hidden = true; return; }
+    var r = s.getRangeAt(0);
+    var p1 = paragrafoDe(r.startContainer), p2 = paragrafoDe(r.endContainer);
+    if (!p1 || !p2) { botaoGrifar.hidden = true; return; }
+    var ps = Array.prototype.slice.call(reflexao.children), i1 = ps.indexOf(p1), i2 = ps.indexOf(p2), faixas = [];
+    for (var i = i1; i <= i2; i++) {
+      var ini = i === i1 ? posicao(ps[i], r.startContainer, r.startOffset) : 0;
+      var fim = i === i2 ? posicao(ps[i], r.endContainer, r.endOffset) : tamanho(ps[i]);
+      if (fim > ini) faixas.push([i, ini, fim]);
+    }
+    if (!faixas.length) { botaoGrifar.hidden = true; return; }
+    selecao = faixas;
+    var ret = r.getBoundingClientRect(), largura = document.documentElement.clientWidth;
+    botaoGrifar.style.top = (window.scrollY + ret.bottom + 12) + "px";
+    botaoGrifar.style.left = Math.max(16, Math.min(window.scrollX + ret.left + ret.width / 2 - 60, window.scrollX + largura - 150)) + "px";
+    botaoGrifar.hidden = false;
+  }
+  document.addEventListener("selectionchange", function () { clearTimeout(selTimer); selTimer = setTimeout(verSelecao, 250); });
+  botaoGrifar.addEventListener("pointerdown", function (e) { e.preventDefault(); }); // não perde a seleção ao tocar
+  botaoGrifar.addEventListener("mousedown", function (e) { e.preventDefault(); });
+  botaoGrifar.addEventListener("click", function () {
+    if (!selecao || !atual) return;
+    var d = doDia(atual.data);
+    d.grifos = juntar((d.grifos || []).concat(selecao));
+    guardar(); selecao = null; botaoGrifar.hidden = true;
+    try { window.getSelection().removeAllRanges(); } catch (e) { /* ok */ }
+    pintarReflexao(); avisar("Trecho grifado 🖍️"); atualizarConquistas(true);
+  });
+  reflexao.addEventListener("click", function (e) {
+    var m = e.target.closest ? e.target.closest("mark") : null;
+    if (!m || !atual) return;
+    var s = window.getSelection(); if (s && !s.isCollapsed) return;
+    if (!confirm("Tirar este grifo?")) return;
+    var p = +m.getAttribute("data-p"), ini = +m.getAttribute("data-s"), fim = +m.getAttribute("data-e"), d = doDia(atual.data);
+    d.grifos = (d.grifos || []).filter(function (g) { return !(g[0] === p && g[1] < fim && g[2] > ini); });
+    guardar(); pintarReflexao();
+  });
+
+  /* ---------- Exercícios do dia ---------- */
+  function montarExercicios(v, j) {
+    var d = doDia(v.data);
+    // Leituras para marcar
+    var leituras = String(v.leituras || "").split(";").map(function (x) { return x.trim(); }).filter(Boolean);
+    $("[data-gd-bloco-leituras]").hidden = !leituras.length;
+    var ul = $("[data-gd-leituras]"); ul.textContent = "";
+    leituras.forEach(function (l, i) {
+      var li = document.createElement("li"), lb = document.createElement("label"), cb = document.createElement("input");
+      lb.className = "gd-check"; cb.type = "checkbox"; cb.checked = (d.leituras || []).indexOf(i) >= 0;
+      cb.addEventListener("change", function () {
+        var lista = (d.leituras || []).filter(function (x) { return x !== i; });
+        if (cb.checked) lista.push(i);
+        d.leituras = lista; guardar();
+      });
+      lb.appendChild(cb); lb.appendChild(document.createTextNode(" " + l)); li.appendChild(lb); ul.appendChild(li);
+    });
+    // Desafio cumprido
+    var cbDes = $("[data-gd-desafio-feito]"); cbDes.checked = !!d.desafio;
+    cbDes.onchange = function () { d.desafio = cbDes.checked; guardar(); if (cbDes.checked) avisar("Desafio cumprido! 🎯"); };
+    // Graça Quiz
+    var temQuiz = !!(v.quiz_pergunta && v.quiz_correta);
+    $("[data-gd-bloco-quiz]").hidden = !temQuiz;
+    if (temQuiz) montarQuiz(v, d);
+    // Lista de gratidão
+    var campos = document.querySelectorAll("[data-gd-gratidao]");
+    campos.forEach(function (inp, i) {
+      inp.value = (d.gratidao || [])[i] || "";
+      inp.oninput = function () {
+        var g = (d.gratidao || ["", "", ""]).slice(); g[i] = inp.value; d.gratidao = g; guardar();
+      };
+      inp.onchange = function () { atualizarConquistas(true); };
+    });
+    // Concluir
+    var hoje = v.data === j.hoje;
+    var botao = $("[data-gd-concluir]");
+    function pintarBotao() {
+      botao.classList.toggle("feito", !!d.feito);
+      botao.textContent = d.feito ? "✅ Concluída! (toque para desmarcar)" : "✅ Concluí a Graça Diária " + (hoje ? "de hoje" : "deste dia");
+      var msg = $("[data-gd-concluido]");
+      msg.hidden = !d.feito;
+      msg.textContent = d.feito ? "Que bom que você separou esse tempo com Deus. Até a próxima! 🙏" : "";
+    }
+    botao.onclick = function () { d.feito = !d.feito; guardar(); pintarBotao(); atualizarConquistas(true); };
+    pintarBotao();
+    publicados = (j.recentes || []).map(function (x) { return x.data; });
+    if (publicados.indexOf(v.data) < 0 && v.data <= j.hoje) publicados.push(v.data);
+    publicados.sort().reverse();
+    $("[data-gd-conquistas]").hidden = false;
+    atualizarConquistas(false);
+  }
+
+  function montarQuiz(v, d) {
+    $("[data-gd-quiz-pergunta]").textContent = v.quiz_pergunta;
+    var box = $("[data-gd-quiz-opcoes]"), res = $("[data-gd-quiz-res]");
+    box.textContent = ""; res.hidden = true;
+    var botoes = {};
+    function mostrar(escolha) {
+      Object.keys(botoes).forEach(function (k) {
+        var b = botoes[k]; b.disabled = true;
+        if (k === v.quiz_correta) b.classList.add("certa");
+        else if (k === escolha) b.classList.add("errada");
+      });
+      var acertou = escolha === v.quiz_correta;
+      res.textContent = (acertou ? "Acertou! 🎉 " : "Quase! A resposta certa é a " + v.quiz_correta.toUpperCase() + ". ") + (v.quiz_explicacao || "");
+      res.hidden = false;
+    }
+    ["a", "b", "c"].forEach(function (k) {
+      var txt = v["quiz_opcao_" + k]; if (!txt) return;
+      var b = document.createElement("button"), letra = document.createElement("b");
+      b.type = "button"; b.className = "gd-quiz-op"; letra.textContent = k.toUpperCase();
+      b.appendChild(letra); b.appendChild(document.createTextNode(txt));
+      b.addEventListener("click", function () {
+        if (d.quiz) return;
+        d.quiz = k; d.quizCerto = k === v.quiz_correta; guardar(); mostrar(k); atualizarConquistas(true);
+      });
+      botoes[k] = b; box.appendChild(b);
+    });
+    if (d.quiz) mostrar(d.quiz);
+  }
+
+  /* ---------- Conquistas ---------- */
+  var publicados = [];
+  var CONQUISTAS = [
+    { id: "primeiro", ico: "🌱", nome: "Primeiro passo", txt: "Concluiu a primeira Graça Diária", ok: function (e) { return e.feitos >= 1; } },
+    { id: "tres", ico: "🔥", nome: "Três seguidos", txt: "3 dias úteis seguidos", ok: function (e) { return e.seq >= 3; } },
+    { id: "semana", ico: "📅", nome: "Uma semana", txt: "5 dias úteis seguidos", ok: function (e) { return e.seq >= 5; } },
+    { id: "duas", ico: "🏅", nome: "Duas semanas", txt: "10 dias úteis seguidos", ok: function (e) { return e.seq >= 10; } },
+    { id: "mes", ico: "👑", nome: "Um mês", txt: "20 dias úteis seguidos", ok: function (e) { return e.seq >= 20; } },
+    { id: "quiz", ico: "🧠", nome: "Mente afiada", txt: "Acertou 5 Graça Quiz", ok: function (e) { return e.quiz >= 5; } },
+    { id: "grato", ico: "🙌", nome: "Coração grato", txt: "Lista de gratidão em 5 dias", ok: function (e) { return e.grato >= 5; } },
+    { id: "grifo", ico: "🖍️", nome: "Leitor atento", txt: "Grifou trechos em 3 dias", ok: function (e) { return e.grifos >= 3; } }
+  ];
+  function estatisticas() {
+    var dias = memoria.dias, e = { feitos: 0, seq: 0, quiz: 0, grato: 0, grifos: 0 };
+    Object.keys(dias).forEach(function (k) {
+      var x = dias[k];
+      if (x.feito) e.feitos++;
+      if (x.quizCerto) e.quiz++;
+      if ((x.gratidao || []).some(function (g) { return g && g.trim(); })) e.grato++;
+      if ((x.grifos || []).length) e.grifos++;
+    });
+    // Sequência: dias com Graça Diária publicada (sábado, domingo e dias sem devocional não quebram).
+    // O mais recente pode estar pendente: ainda dá tempo de concluir.
+    for (var i = 0; i < publicados.length; i++) {
+      if ((dias[publicados[i]] || {}).feito) e.seq++;
+      else if (i === 0) continue;
+      else break;
+    }
+    return e;
+  }
+  function atualizarConquistas(avisarNovas) {
+    var e = estatisticas();
+    var ganhas = memoria.ganhas || [];
+    var ul = $("[data-gd-medalhas]"); ul.textContent = "";
+    var novas = [];
+    CONQUISTAS.forEach(function (c) {
+      var tem = c.ok(e);
+      if (tem && ganhas.indexOf(c.id) < 0) { novas.push(c); ganhas.push(c.id); }
+      var li = document.createElement("li"); if (tem) li.className = "ganha";
+      var ico = document.createElement("span"); ico.className = "m-ico"; ico.setAttribute("aria-hidden", "true"); ico.textContent = c.ico;
+      var nome = document.createElement("b"); nome.textContent = c.nome;
+      li.appendChild(ico); li.appendChild(nome); li.appendChild(document.createTextNode(c.txt + (tem ? "" : " · ainda não")));
+      ul.appendChild(li);
+    });
+    memoria.ganhas = ganhas; guardar();
+    $("[data-gd-seq]").textContent = e.seq
+      ? "🔥 Sequência: " + e.seq + (e.seq === 1 ? " dia" : " dias") + " seguidos · " + e.feitos + (e.feitos === 1 ? " concluída" : " concluídas") + " no total"
+      : (e.feitos ? "Conclua a Graça Diária de hoje para começar uma nova sequência." : "Conclua a Graça Diária para começar sua sequência.");
+    if (avisarNovas && novas.length) avisar("Nova conquista: " + novas[novas.length - 1].ico + " " + novas[novas.length - 1].nome + "!");
+  }
 
   carregar();
 })();

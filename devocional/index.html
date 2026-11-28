@@ -86,11 +86,32 @@
 <p class="gd-dia" data-gd-dia></p>
 <h2 class="gd-titulo" data-gd-titulo></h2>
 <blockquote class="gd-versiculo"><p data-gd-versiculo></p><cite data-gd-ref></cite></blockquote>
+<p class="gd-dica">🖍️ Dica: selecione um trecho da reflexão para grifar. Toque num grifo para tirar.</p>
 <div class="gd-reflexao" data-gd-reflexao></div>
 <div class="gd-bloco" data-gd-bloco-oracao hidden><h3>Oração</h3><div data-gd-oracao></div></div>
+
+<section class="gd-ex" aria-labelledby="gd-ex-titulo">
+<h3 class="gd-ex-titulo" id="gd-ex-titulo">Exercícios do dia</h3>
+<div class="gd-cartao" data-gd-bloco-leituras hidden><span class="gd-icone" aria-hidden="true">📖</span><h3>Leituras do dia</h3><ul class="gd-checks" data-gd-leituras></ul></div>
 <div class="gd-cartoes">
 <div class="gd-cartao" data-gd-bloco-pergunta hidden><span class="gd-icone" aria-hidden="true">💬</span><h3>Para conversar em família ou na célula</h3><p data-gd-pergunta></p></div>
-<div class="gd-cartao" data-gd-bloco-desafio hidden><span class="gd-icone" aria-hidden="true">🎯</span><h3>Desafio do dia</h3><p data-gd-desafio></p></div>
+<div class="gd-cartao" data-gd-bloco-desafio hidden><span class="gd-icone" aria-hidden="true">🎯</span><h3>Desafio do dia</h3><p data-gd-desafio></p>
+<label class="gd-check gd-check-desafio"><input type="checkbox" data-gd-desafio-feito> Cumpri o desafio</label></div>
+</div>
+<div class="gd-cartao gd-quiz" data-gd-bloco-quiz hidden><span class="gd-icone" aria-hidden="true">❓</span><h3>Graça Quiz</h3>
+<p class="gd-quiz-pergunta" data-gd-quiz-pergunta></p>
+<div class="gd-quiz-opcoes" data-gd-quiz-opcoes></div>
+<p class="gd-quiz-res" data-gd-quiz-res hidden aria-live="polite"></p></div>
+<div class="gd-cartao gd-gratidao"><span class="gd-icone" aria-hidden="true">🙌</span><h3>Lista de gratidão</h3>
+<p>Hoje eu sou grato por…</p>
+<label class="gd-grat"><span>1.</span><input type="text" maxlength="140" data-gd-gratidao aria-label="Gratidão 1"></label>
+<label class="gd-grat"><span>2.</span><input type="text" maxlength="140" data-gd-gratidao aria-label="Gratidão 2"></label>
+<label class="gd-grat"><span>3.</span><input type="text" maxlength="140" data-gd-gratidao aria-label="Gratidão 3"></label></div>
+</section>
+
+<div class="gd-concluir">
+<button class="btn btn-preto" type="button" data-gd-concluir>✅ Concluí a Graça Diária de hoje</button>
+<p class="gd-concluido" data-gd-concluido hidden aria-live="polite"></p>
 </div>
 
 <div class="gd-acoes">
@@ -115,6 +136,15 @@
 <p class="gd-amem" data-gd-amem hidden>Amém. 🙏 Quer orar também pelos pedidos da igreja? <a href="/oracao/">Abrir o mural de oração</a></p>
 </div>
 </article>
+
+<section class="gd-conquistas" data-gd-conquistas hidden aria-labelledby="gd-conq-titulo">
+<h3 id="gd-conq-titulo">Suas conquistas</h3>
+<p class="gd-seq" data-gd-seq></p>
+<ul class="gd-medalhas" data-gd-medalhas></ul>
+<p class="gd-nota">Seus grifos, respostas e conquistas ficam guardados só neste celular. Ninguém mais vê.</p>
+</section>
+<button class="gd-grifar" type="button" data-gd-grifar hidden>🖍️ Grifar</button>
+<div class="gd-toast" data-gd-toast hidden role="status"></div>
 
 <nav class="gd-anteriores" data-gd-anteriores hidden aria-label="Dias anteriores">
 <h3>Dias anteriores</h3>

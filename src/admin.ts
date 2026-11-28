@@ -384,7 +384,11 @@ setInterval(async () => {
 type Devocional = {
   id: string; data: string; titulo: string; versiculo_ref: string; versiculo: string; reflexao: string;
   oracao: string | null; pergunta: string | null; desafio: string | null; situacao: string; criado_por: string; atualizado_por: string | null;
+  leituras: string | null; quiz_pergunta: string | null; quiz_opcao_a: string | null; quiz_opcao_b: string | null; quiz_opcao_c: string | null;
+  quiz_correta: string | null; quiz_explicacao: string | null;
 };
+const CAMPOS_DEV = ["titulo", "versiculo_ref", "versiculo", "reflexao", "oracao", "pergunta", "desafio", "leituras",
+  "quiz_pergunta", "quiz_opcao_a", "quiz_opcao_b", "quiz_opcao_c", "quiz_correta", "quiz_explicacao"] as const;
 const formDev = $<HTMLFormElement>("[data-form-dev]");
 let devocionais: Devocional[] = [];
 let hojeSP = "";
@@ -430,7 +434,7 @@ function preencherDev(dia: string) {
   const f = formDev.elements;
   const set = (n: string, val: unknown) => { (f.namedItem(n) as HTMLInputElement).value = val == null ? "" : String(val); };
   set("id", v?.id); set("data", dia);
-  if (v) { set("titulo", v.titulo); set("versiculo_ref", v.versiculo_ref); set("versiculo", v.versiculo); set("reflexao", v.reflexao); set("oracao", v.oracao); set("pergunta", v.pergunta); set("desafio", v.desafio); }
+  if (v) CAMPOS_DEV.forEach((k) => set(k, v[k]));
   $("[data-dev-titulo-form]").textContent = (v ? "Editar" : "Escrever") + " a Graça Diária de " + diaBonito(dia).toLowerCase();
   $("[data-dev-quem]").textContent = v ? "Escrito por " + v.criado_por + (v.atualizado_por ? " · última edição por " + v.atualizado_por : "") : "";
   $("[data-dev-excluir]").hidden = !v;
@@ -451,6 +455,7 @@ const ERROS_DEV: Record<string, string> = {
   "dia-ocupado": "Já existe uma Graça Diária nesse dia. Escolha outra data ou edite a que já existe.",
   "fim-de-semana": "A Graça Diária é de segunda a sexta. Escolha um dia útil.",
   "faltam-dados": "Preencha data, título, referência, versículo e reflexão.",
+  "quiz-incompleto": "No Graça Quiz, preencha as 3 opções e escolha qual é a certa (ou deixe a pergunta vazia).",
 };
 async function salvarDev(situacao: "rascunho" | "agendado") {
   if (!formDev.reportValidity()) return;
@@ -485,7 +490,11 @@ $("[data-dev-previa]").addEventListener("click", () => {
   corpo.innerHTML = '<div class="previa-dev"><p class="msg">Prévia · ' + esc(diaBonito(String(fd.get("data") || hojeSP))) + "</p><h3>" + g("titulo") + "</h3>" +
     "<blockquote>“" + g("versiculo") + "”<cite>" + g("versiculo_ref") + " (ARC)</cite></blockquote>" + par(g("reflexao")) +
     (g("oracao") ? "<h4>Oração</h4>" + par(g("oracao")) : "") + (g("pergunta") ? "<h4>Para conversar em família ou na célula</h4><p>" + g("pergunta") + "</p>" : "") +
-    (g("desafio") ? "<h4>Desafio do dia</h4><p>" + g("desafio") + "</p>" : "") + "</div>";
+    (g("desafio") ? "<h4>Desafio do dia</h4><p>" + g("desafio") + "</p>" : "") +
+    (g("leituras") ? "<h4>Leituras do dia</h4><ul>" + g("leituras").split(";").map((l) => l.trim()).filter(Boolean).map((l) => "<li>☐ " + l + "</li>").join("") + "</ul>" : "") +
+    (g("quiz_pergunta") ? "<h4>Graça Quiz</h4><p>" + g("quiz_pergunta") + "</p><ul>" + (["a", "b", "c"] as const).map((o) =>
+      "<li>" + (fd.get("quiz_correta") === o ? "✅ " : "◻️ ") + o.toUpperCase() + ") " + g("quiz_opcao_" + o) + "</li>").join("") + "</ul>" +
+      (g("quiz_explicacao") ? "<p><em>" + g("quiz_explicacao") + "</em></p>" : "") : "") + "</div>";
   $("[data-ficha-acoes]", ficha).innerHTML = "";
   if (!ficha.open) ficha.showModal();
 });

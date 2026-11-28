@@ -506,3 +506,44 @@ body.menu-aberto .wa-flutuante{display:none}
 .gd-anteriores a:hover{background:#fbf7ee}
 .gd-ant-dia{font-size:13px;font-weight:700;color:var(--ouro-escuro)}
 .gd-ant-titulo{font-weight:600}
+/* Graça Diária: grifos, exercícios, quiz, gratidão e conquistas */
+.gd-dica{font-size:14px;color:var(--texto3);margin:0 0 12px}
+.gd-reflexao mark{background:#f6e3a1;color:inherit;border-radius:3px;padding:0 1px;cursor:pointer;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.gd-grifar{position:absolute;z-index:60;background:var(--preto);color:#fff;border:0;border-radius:999px;padding:10px 16px;min-height:44px;font:700 15px var(--sans);box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer}
+.gd-ex{margin-top:30px;padding-top:22px;border-top:1px solid #eee3cc;display:flex;flex-direction:column;gap:12px}
+.gd-ex-titulo{font-family:var(--serif);font-size:30px;margin:0}
+.gd-ex .gd-cartoes{margin:0}
+.gd-checks{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.gd-check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:16px;cursor:pointer}
+.gd-check input{width:22px;height:22px;accent-color:var(--ouro-escuro);flex:none}
+.gd-check-desafio{margin-top:8px;font-weight:600}
+.gd-quiz-pergunta{font-weight:600}
+.gd-quiz-opcoes{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.gd-quiz-op{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#fff;border:2px solid #e6d9bb;border-radius:12px;padding:12px 14px;min-height:48px;font:500 16px var(--sans);color:var(--texto);cursor:pointer}
+.gd-quiz-op b{flex:none;width:28px;height:28px;border-radius:50%;background:#f1e6cb;display:grid;place-items:center;font-size:14px}
+.gd-quiz-op:disabled{cursor:default}
+.gd-quiz-op.certa{border-color:#3d8b4f;background:#eef8f0}
+.gd-quiz-op.certa b{background:#3d8b4f;color:#fff}
+.gd-quiz-op.errada{border-color:#b9473a;background:#fbefed}
+.gd-quiz-op.errada b{background:#b9473a;color:#fff}
+.gd-quiz-res{margin-top:12px!important;font-size:15px!important}
+.gd-gratidao>p{margin-bottom:6px!important}
+.gd-grat{display:flex;align-items:center;gap:8px;margin-top:8px}
+.gd-grat span{font-weight:700;color:var(--ouro-escuro);width:18px}
+.gd-grat input{flex:1;min-width:0;border:1px solid #e0d2b2;border-radius:10px;padding:10px 12px;font:16px var(--sans);background:#fff;min-height:44px}
+.gd-concluir{margin-top:22px;text-align:center}
+.gd-concluir .btn{width:100%;min-height:54px}
+.gd-concluir .btn.feito{background:#3d8b4f;border-color:#3d8b4f}
+.gd-concluido{margin:10px 0 0;font-weight:600;color:var(--texto2)}
+.gd-conquistas{margin-top:22px;background:#fff;border-radius:18px;padding:clamp(20px,4vw,32px);box-shadow:0 10px 30px rgba(23,18,13,.06)}
+.gd-conquistas h3{font-family:var(--serif);font-size:28px;margin:0 0 4px}
+.gd-seq{margin:0 0 14px;font-weight:600;color:var(--texto2)}
+.gd-medalhas{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.gd-medalhas li{border-radius:14px;padding:14px 10px;text-align:center;background:#f4efe6;color:var(--texto3);font-size:14px;line-height:1.35}
+.gd-medalhas li .m-ico{display:block;font-size:30px;filter:grayscale(1);opacity:.45;margin-bottom:6px}
+.gd-medalhas li b{display:block;color:var(--texto2);font-size:15px}
+.gd-medalhas li.ganha{background:#fbf3dc;box-shadow:inset 0 0 0 2px var(--ouro)}
+.gd-medalhas li.ganha .m-ico{filter:none;opacity:1}
+.gd-medalhas li.ganha b{color:var(--texto)}
+.gd-nota{margin:14px 0 0;font-size:13px;color:var(--texto3)}
+.gd-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:70;background:var(--preto);color:#fff;border-radius:14px;padding:14px 18px;font-weight:600;box-shadow:0 10px 30px rgba(0,0,0,.3);max-width:calc(100% - 32px);text-align:center}

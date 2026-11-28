@@ -47,11 +47,15 @@ ok((await salvar(base("mais antigo", ant2.d, "agendado"))).status === 200, "agen
 ok((await salvar(base("sábado", d.sabado, "agendado"))).json?.erro === "fim-de-semana", "não aceita sábado/domingo");
 ok((await salvar(base("repetido", d.proximo_util, "agendado"))).status === 409, "não aceita dois no mesmo dia");
 ok((await salvar({ ...base("incompleto", d.proximo_util, "agendado"), versiculo: "" })).json?.erro === "faltam-dados", "exige versículo, título e reflexão");
+ok((await salvar({ ...base("quiz pela metade", d.proximo_util, "agendado"), quiz_pergunta: "Quem?", quiz_opcao_a: "X" })).json?.erro === "quiz-incompleto", "quiz pela metade não é aceito");
+const comQuiz = { leituras: "Salmo 23; João 10:1-18", quiz_pergunta: "Quem escreveu Lamentações?", quiz_opcao_a: "Davi", quiz_opcao_b: "Jeremias", quiz_opcao_c: "Moisés", quiz_correta: "b", quiz_explicacao: "A tradição atribui a Jeremias." };
+ok((await salvar({ ...base("de hoje (ou último dia útil)", d.ultimo_util, "agendado"), id: hojeOuUltimo.json.id, ...comQuiz })).status === 200, "salva leituras e Graça Quiz");
 
 const pub = (q = "") => fetch(`${API}/?acao=devocional${q}`).then((x) => x.json());
 let p = await pub();
 ok(p.devocional?.titulo === "[TESTE] de hoje (ou último dia útil)", `o site mostra o de ${d.ultimo_util}` + (d.hoje !== d.ultimo_util ? " (fim de semana: fica o de sexta)" : ""));
 ok(!JSON.stringify(p).includes("de amanhã"), "o de amanhã não aparece antes da meia-noite");
+ok(p.devocional?.quiz_correta === "b" && p.devocional?.leituras === comQuiz.leituras && p.devocional?.quiz_opcao_b === "Jeremias", "o site recebe as leituras e o quiz");
 ok(!("situacao" in (p.devocional || {})) && !("criado_por" in (p.devocional || {})), "a rota pública não mostra quem escreveu nem a situação");
 p = await pub("&data=" + d.proximo_util);
 ok(p.devocional?.data === d.ultimo_util, "pedir o dia de amanhã pelo link não adianta: mostra o de hoje");

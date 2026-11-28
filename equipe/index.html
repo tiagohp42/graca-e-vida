@@ -85,6 +85,8 @@
   /* Graça Diária */
   .adm table.cartoes tr.hoje{background:#fff8e6}
   .adm [data-form-dev] textarea{font-size:16px;line-height:1.6}
+  .adm [data-form-dev] .dev-sub{font-size:1.1rem;margin:22px 0 10px}
+  .adm [data-form-dev] .dev-sub .opc{font-family:var(--fonte-corpo,inherit);font-size:.8rem;font-weight:400}
   .adm .tag.est-vazio{background:#f3efe7;color:#8a7f70}
   .previa-dev h3{font-family:var(--serif);font-size:30px;line-height:1.15;margin:4px 0 12px}
   .previa-dev h4{margin:18px 0 6px;font-size:15px;color:var(--ouro-escuro)}
@@ -219,6 +221,16 @@
           <div class="campo largo"><label class="lbl" for="dv-o">Oração</label><textarea id="dv-o" name="oracao" maxlength="1500" rows="3"></textarea></div>
           <div class="campo largo"><label class="lbl" for="dv-p">Pergunta para a família ou a célula</label><input id="dv-p" name="pergunta" maxlength="400"></div>
           <div class="campo largo"><label class="lbl" for="dv-d">Desafio do dia</label><input id="dv-d" name="desafio" maxlength="400"></div>
+          <div class="campo largo"><label class="lbl" for="dv-l">Leituras do dia <span class="opc">(separe com ponto e vírgula: Salmo 23; João 10:1-18)</span></label><input id="dv-l" name="leituras" maxlength="300"></div>
+        </div>
+        <h3 class="dev-sub">Graça Quiz <span class="opc">(opcional: se deixar a pergunta vazia, o quiz não aparece)</span></h3>
+        <div class="grade">
+          <div class="campo largo"><label class="lbl" for="dv-qp">Pergunta</label><input id="dv-qp" name="quiz_pergunta" maxlength="300" placeholder="Quem escreveu o livro de Lamentações?"></div>
+          <div class="campo"><label class="lbl" for="dv-qa">Opção A</label><input id="dv-qa" name="quiz_opcao_a" maxlength="150"></div>
+          <div class="campo"><label class="lbl" for="dv-qb">Opção B</label><input id="dv-qb" name="quiz_opcao_b" maxlength="150"></div>
+          <div class="campo"><label class="lbl" for="dv-qc">Opção C</label><input id="dv-qc" name="quiz_opcao_c" maxlength="150"></div>
+          <div class="campo"><label class="lbl" for="dv-qr">Qual é a certa?</label><select id="dv-qr" name="quiz_correta"><option value="">Escolha</option><option value="a">A</option><option value="b">B</option><option value="c">C</option></select></div>
+          <div class="campo largo"><label class="lbl" for="dv-qe">Explicação <span class="opc">(aparece depois que a pessoa responde)</span></label><input id="dv-qe" name="quiz_explicacao" maxlength="600"></div>
         </div>
         <div class="linha-botoes">
           <button class="btn btn-preto btn-sm" type="submit">Agendar</button>
