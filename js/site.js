@@ -879,8 +879,85 @@
     }
   }
 
+  /* ---------- Notificações (Web Push): "Receba a Graça Diária todo dia" ---------- */
+  function notificacoes() {
+    var box = $("[data-push]");
+    if (!box) return;
+    var botao = $("[data-push-botao]", box), titulo = $("[data-push-titulo]", box), msg = $("[data-push-msg]", box);
+    var VAPID = C.VAPID_PUBLIC_KEY;
+    var ua = navigator.userAgent;
+    var ios = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    var instalado = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+    var suporta = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    if (!VAPID || !temApi) return;
+    box.hidden = false;
+
+    function pintar(estado) {
+      box.classList.toggle("ativo", estado === "ativo");
+      botao.hidden = estado === "bloqueado" || estado === "iphone";
+      botao.disabled = false;
+      if (estado === "ativo") {
+        titulo.textContent = "✅ Graça Diária ativada";
+        msg.textContent = "Você recebe um aviso às 6h, de segunda a sexta.";
+        botao.textContent = "Desativar";
+      } else if (estado === "bloqueado") {
+        titulo.textContent = "Notificações bloqueadas";
+        msg.textContent = "Para receber a Graça Diária, libere as notificações do site nas configurações do navegador.";
+      } else if (estado === "iphone") {
+        titulo.textContent = "Receba a Graça Diária todo dia";
+        msg.textContent = "No iPhone, instale o app primeiro (menu ☰ → Instalar o app) e ative por ele.";
+      } else {
+        titulo.textContent = "Receba a Graça Diária todo dia";
+        msg.textContent = "Um aviso às 6h, de segunda a sexta. Sem cadastro.";
+        botao.textContent = "Ativar";
+      }
+    }
+    // iPhone só recebe notificação com o app instalado na tela de início (iOS 16.4+)
+    if (!suporta) { if (ios && !instalado) pintar("iphone"); else box.hidden = true; return; }
+    if (Notification.permission === "denied") { pintar("bloqueado"); return; }
+
+    function chave(b64) {
+      var pad = "=".repeat((4 - (b64.length % 4)) % 4), s = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+      var arr = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) arr[i] = s.charCodeAt(i); return arr;
+    }
+    function postar(caminho, corpo) {
+      return fetch(API + caminho, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) })
+        .then(function (r) { return r.json(); }).then(function (j) { if (!j || !j.ok) throw new Error((j && j.erro) || "erro"); return j; });
+    }
+    var registro = navigator.serviceWorker.register("/sw.js").then(function () { return navigator.serviceWorker.ready; });
+    var atual = null;
+    registro.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (s) {
+      atual = s; pintar(s && Notification.permission === "granted" ? "ativo" : "inicial");
+    }).catch(function () { pintar("inicial"); });
+
+    botao.addEventListener("click", function () {
+      botao.disabled = true;
+      if (atual) {
+        var ep = atual.endpoint;
+        atual.unsubscribe().catch(function () {}).then(function () { return postar("/push/cancelar", { endpoint: ep }).catch(function () {}); })
+          .then(function () { atual = null; pintar("inicial"); });
+        return;
+      }
+      botao.textContent = "Ativando…";
+      Notification.requestPermission().then(function (perm) {
+        if (perm !== "granted") { pintar(perm === "denied" ? "bloqueado" : "inicial"); throw new Error("sem-permissao"); }
+        return registro;
+      }).then(function (reg) {
+        return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chave(VAPID) });
+      }).then(function (s) {
+        atual = s;
+        return postar("/push/inscrever", { inscricao: s.toJSON(), topicos: ["graca-diaria"] });
+      }).then(function () { pintar("ativo"); }).catch(function (e) {
+        if (e && e.message === "sem-permissao") return;
+        pintar(atual ? "ativo" : "inicial");
+        msg.textContent = "Não conseguimos ativar agora. Confira a internet e tente de novo.";
+      });
+    });
+  }
+
   comum();
   try { app(); } catch (e) { /* o app é um extra: nunca pode quebrar o site */ }
+  try { notificacoes(); } catch (e) { /* idem */ }
   var p = document.body.getAttribute("data-pagina");
   ({ inicio: inicio, eventos: eventos, aovivo: aovivo, oracao: oracao, primeira: primeira, downloads: downloads, missoes: missoes, "missoes-contribua": missoesContribua }[p] || function () {})();
 })();

@@ -565,3 +565,14 @@ body.menu-aberto .wa-flutuante{display:none}
 .app-ios svg{vertical-align:-4px}
 .app-ios .btn{width:100%;min-height:48px;margin-top:6px}
 .faixa-offline{position:fixed;top:0;left:0;right:0;z-index:80;background:#865F18;color:#fff;text-align:center;font:700 13px var(--sans);padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top))}
+/* Notificações (Graça Diária) */
+.gd-push{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #eee3cc;border-radius:16px;padding:14px 16px;margin:0 0 18px;box-shadow:0 6px 18px rgba(23,18,13,.05)}
+.gd-push[hidden]{display:none}
+.gd-push-ico{font-size:26px;flex:none}
+.gd-push-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;line-height:1.35}
+.gd-push-txt b{font-size:16px}
+.gd-push-txt small{font-size:13px;color:var(--texto3)}
+.gd-push .btn{flex:none;min-height:44px}
+.gd-push.ativo{background:#f3f9f4;border-color:#cfe6d4}
+.gd-push.ativo .btn{background:transparent;color:var(--texto2);border:1px solid var(--borda)}
+@media (max-width:420px){.gd-push{flex-wrap:wrap}.gd-push .btn{width:100%}}

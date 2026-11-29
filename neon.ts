@@ -21,7 +21,9 @@ export default defineConfig({
         AUTH_COOKIE_SECRET: process.env.AUTH_COOKIE_SECRET!,
         // Preenchimento automático da Graça Diária: OpenRouter e NVIDIA (uma reveza com a outra e cobre se a outra cair).
         // Sem nenhuma chave, o botão avisa que não está configurado. Os *_MODEL são opcionais.
-        ...Object.fromEntries(["OPENROUTER_API_KEY", "OPENROUTER_MODEL", "NVIDIA_API_KEY", "NVIDIA_MODEL", "IA_MAX_TOKENS"]
+        ...Object.fromEntries(["OPENROUTER_API_KEY", "OPENROUTER_MODEL", "NVIDIA_API_KEY", "NVIDIA_MODEL", "IA_MAX_TOKENS",
+          // Notificações do app (Web Push). A chave pública também fica no js/config.js; a privada só aqui.
+          "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"]
           .filter((k) => process.env[k]).map((k) => [k, process.env[k]!])),
         // Só nas branches de teste (Preview da Vercel); em produção fica vazio
         ...(process.env.ORIGENS_EXTRA ? { ORIGENS_EXTRA: process.env.ORIGENS_EXTRA } : {}),
@@ -33,6 +35,10 @@ export default defineConfig({
     assets: { access: "private" },
     // Artes dos eventos, mostradas no site
     eventos: { access: "public_read" },
+  },
+  // Notificação da Graça Diária: seg a sex às 9h UTC = 6h de Brasília (sem horário de verão)
+  triggers: {
+    "graca-diaria-6h": { type: "schedule", function: "api", cron: "0 9 * * 1-5", functionPath: "/push/graca-diaria" },
   },
   // Branch policy: per-branch tuning
   branch: (branch) => {

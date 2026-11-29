@@ -4,7 +4,7 @@
    - Imagens: usa a cópia guardada (mudam pouco) e atualiza por trás.
    - Dados públicos da API (Graça Diária, agenda, mural): internet primeiro; sem sinal, a última resposta guardada.
    - Nunca guarda: painel da equipe, login, envios de formulário e qualquer pedido com login (Authorization). */
-var VERSAO = "cgv-v2";
+var VERSAO = "cgv-v3";
 var PAGINAS = VERSAO + "-paginas", IMAGENS = VERSAO + "-imagens", DADOS = VERSAO + "-dados";
 var API = "https://br-wild-tooth-bdylubb6-api.compute.c-8.us-east-2.aws.neon.tech";
 var ACOES_PUBLICAS = ["devocional", "eventos", "mural"];
@@ -86,4 +86,32 @@ self.addEventListener("fetch", function (e) {
   if (/\.(css|js|webmanifest)$/.test(url.pathname)) {
     e.respondWith(internetPrimeiro(req, PAGINAS, url.origin + url.pathname, 6000));
   }
+});
+
+/* ---------- Notificações (Web Push) ---------- */
+self.addEventListener("push", function (e) {
+  var d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (x) { d = { body: e.data && e.data.text() }; }
+  e.waitUntil(self.registration.showNotification(d.title || "Comunidade Graça e Vida", {
+    body: d.body || "",
+    icon: "/img/app/icone-192.png",
+    badge: "/img/app/icone-192.png",
+    tag: d.tag || "cgv",
+    renotify: true,
+    data: { url: d.url || "/" }
+  }));
+});
+
+// Ao tocar na notificação: abre (ou traz para frente) a página certa
+self.addEventListener("notificationclick", function (e) {
+  e.notification.close();
+  var destino = new URL((e.notification.data && e.notification.data.url) || "/", self.location.origin).href;
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (janelas) {
+    for (var i = 0; i < janelas.length; i++) {
+      if (janelas[i].url.indexOf(self.location.origin) === 0 && "focus" in janelas[i]) {
+        return janelas[i].navigate(destino).then(function (j) { return (j || janelas[i]).focus(); });
+      }
+    }
+    return self.clients.openWindow(destino);
+  }));
 });

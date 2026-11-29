@@ -162,6 +162,8 @@ window.CGV_CONFIG = {
   // Banco de dados (Neon). Formulários, mural de oração e área da equipe (/admin/) usam estes endereços.
   NEON_API_URL: "https://br-wild-tooth-bdylubb6-api.compute.c-8.us-east-2.aws.neon.tech",
   NEON_REALTIME_URL: "wss://ep-broad-waterfall-bdztexep.rt.c-8.us-east-2.aws.neon.tech/",
+  // Notificações do app (Web Push): chave PÚBLICA VAPID (a privada fica só no servidor)
+  VAPID_PUBLIC_KEY: "BLZxloiZ6CekR7dxYG_Pb3qHHRzVQ0bT3Cusl1RL0b9y95DAYtZtzjzkJxS2epSduw_5kz11ljWKGL8zEW9bfCc",
   NEON_AUTH_URL: "https://ep-broad-waterfall-bdztexep.neonauth.c-8.us-east-2.aws.neon.tech/neondb/auth",
 
   // Endereço do Apps Script (Google Drive e YouTube: lições, vídeos e fotos da missão).
@@ -183,3 +185,11 @@ window.CGV_CONFIG = {
   // Horário do culto ao vivo (0 = domingo). O player aparece 15 min antes do início.
   AO_VIVO: { diaDaSemana: 0, inicio: "19:00", fim: "21:30" }
 };
+
+/* PRÉVIA DE TESTE (só no branch graca-diaria; sai antes de ir para produção):
+   no endereço de teste da Vercel (*.vercel.app) o site usa a branch de teste do banco. */
+if (/\.vercel\.app$/.test(location.hostname)) {
+  window.CGV_CONFIG.NEON_API_URL = "https://br-patient-silence-bd1vilfb-api.compute.c-8.us-east-2.aws.neon.tech";
+  window.CGV_CONFIG.NEON_AUTH_URL = "https://ep-late-mountain-bdpywhdc.neonauth.c-8.us-east-2.aws.neon.tech/neondb/auth";
+  window.CGV_CONFIG.NEON_REALTIME_URL = "wss://ep-late-mountain-bdpywhdc.rt.c-8.us-east-2.aws.neon.tech/";
+}

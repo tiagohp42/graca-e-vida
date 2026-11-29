@@ -4,7 +4,7 @@
   "routes": [
     {
       "src": "/api/auth/(.*)",
-      "dest": "https://br-wild-tooth-bdylubb6-api.compute.c-8.us-east-2.aws.neon.tech/auth/$1"
+      "dest": "https://br-patient-silence-bd1vilfb-api.compute.c-8.us-east-2.aws.neon.tech/auth/$1"
     },
     {
       "src": "/sw.js",

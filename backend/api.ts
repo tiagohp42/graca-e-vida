@@ -31,6 +31,8 @@ import { Files } from "files-sdk";
 import { neon } from "files-sdk/neon";
 import { createHash, randomBytes } from "node:crypto";
 import { handleAuthProxyRequest } from "@neon/auth/server";
+import { parseTriggerDelivery } from "@neon/functions/triggers";
+import { sendNotification, setVapidDetails } from "web-push";
 import { z } from "zod";
 
 const FUSO = "America/Sao_Paulo";
@@ -375,6 +377,82 @@ app.post("/", async (c) => {
 // O mural é público, então a consulta selada também é: só traz o que já aparece no site.
 app.post("/mural/live", async (c) => {
   return c.json(await realtime.seal({ query: rawSql<LinhaMural>(SQL_MURAL) }));
+});
+
+/* ---------- Notificações do app (Web Push com VAPID) ----------
+   Quem ativa no celular fica só com o endereço técnico de entrega (endpoint e chaves do navegador):
+   nenhum nome, e-mail ou telefone. O envio da Graça Diária é disparado por um gatilho agendado da Neon. */
+const PUSH_OK = !!(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
+if (PUSH_OK) setVapidDetails(process.env.VAPID_SUBJECT || "mailto:contato@gracaevida.com", process.env.VAPID_PUBLIC_KEY!, process.env.VAPID_PRIVATE_KEY!);
+const TOPICOS = ["graca-diaria"];
+// Só aceita endereços dos serviços de push dos navegadores (Google, Apple, Mozilla, Microsoft)
+const PUSH_HOSTS = /^https:\/\/([a-z0-9.-]+\.)?(fcm\.googleapis\.com|android\.googleapis\.com|push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com)\//i;
+type InscricaoPush = { endpoint: string; p256dh: string; auth: string };
+async function enviarPush(s: InscricaoPush, dados: Record<string, unknown>): Promise<"ok" | "removida" | "falhou"> {
+  try {
+    await sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(dados), { TTL: 6 * 3600, urgency: "normal" });
+    await pool.query("UPDATE push_inscricoes SET ultimo_envio = now(), falhas = 0 WHERE endpoint = $1", [s.endpoint]);
+    return "ok";
+  } catch (e) {
+    const st = (e as { statusCode?: number }).statusCode;
+    // 404/410: a pessoa desinstalou ou bloqueou; o endereço não vale mais
+    if (st === 404 || st === 410) { await pool.query("DELETE FROM push_inscricoes WHERE endpoint = $1", [s.endpoint]); return "removida"; }
+    await pool.query("UPDATE push_inscricoes SET falhas = falhas + 1 WHERE endpoint = $1", [s.endpoint]);
+    console.error("push falhou:", st, String(e).slice(0, 200));
+    return "falhou";
+  }
+}
+function lerInscricao(b: Record<string, unknown>): InscricaoPush | null {
+  const sub = (b.inscricao || {}) as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } };
+  const endpoint = txt(sub.endpoint, 1000), p256dh = txt(sub.keys?.p256dh, 200), auth = txt(sub.keys?.auth, 100);
+  if (!PUSH_HOSTS.test(endpoint) || !/^[A-Za-z0-9_-]{40,}$/.test(p256dh) || !/^[A-Za-z0-9_-]{10,}$/.test(auth)) return null;
+  return { endpoint, p256dh, auth };
+}
+
+app.post("/push/inscrever", async (c) => {
+  if (!PUSH_OK) return c.json({ ok: false, erro: "push-desligado" }, 503);
+  const b = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const s = lerInscricao(b);
+  if (!s) return c.json({ ok: false, erro: "inscricao-invalida" }, 400);
+  const topicos = (Array.isArray(b.topicos) ? b.topicos : TOPICOS).map(String).filter((t) => TOPICOS.includes(t));
+  const { rows: [r] } = await pool.query(
+    `INSERT INTO push_inscricoes (endpoint, p256dh, auth, topicos) VALUES ($1,$2,$3,$4)
+     ON CONFLICT (endpoint) DO UPDATE SET p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, topicos = EXCLUDED.topicos, falhas = 0
+     RETURNING (xmax = 0) AS nova`, [s.endpoint, s.p256dh, s.auth, topicos.length ? topicos : TOPICOS]);
+  // Confirmação na hora: a pessoa já vê que funciona
+  if (r.nova) await enviarPush(s, { title: "Pronto! 🙌", body: "Você vai receber a Graça Diária às 6h, de segunda a sexta.", url: "/devocional/", tag: "boas-vindas" });
+  return c.json({ ok: true });
+});
+
+app.post("/push/cancelar", async (c) => {
+  const b = await c.req.json<{ endpoint?: string }>().catch(() => ({ endpoint: "" }));
+  const endpoint = txt(b.endpoint, 1000);
+  if (endpoint) await pool.query("DELETE FROM push_inscricoes WHERE endpoint = $1", [endpoint]);
+  return c.json({ ok: true });
+});
+
+// Gatilho agendado da Neon (seg a sex, 6h de Brasília). A Neon remove cabeçalhos x-neon-* de pedidos públicos,
+// então só um disparo de verdade passa pelo parseTriggerDelivery.
+app.post("/push/graca-diaria", async (c) => {
+  const disparo = await parseTriggerDelivery(c.req.raw);
+  if (!disparo.ok) return c.json({ ok: false, erro: disparo.error }, disparo.error === "invalid_body" ? 400 : 401);
+  if (!PUSH_OK) return c.json({ ok: false, erro: "push-desligado" });
+  const { rows: [dev] } = await pool.query(
+    `SELECT to_char(data,'YYYY-MM-DD') AS data, titulo, versiculo_ref FROM devocionais WHERE situacao='agendado' AND data = ${HOJE_SP}`);
+  if (!dev) return c.json({ ok: true, enviado: 0, motivo: "sem Graça Diária hoje" });
+  // Um envio por dia, mesmo que o gatilho dispare duas vezes
+  const { rowCount } = await pool.query("INSERT INTO push_envios (data, topico) VALUES ($1::date, 'graca-diaria') ON CONFLICT DO NOTHING", [dev.data]);
+  if (!rowCount) return c.json({ ok: true, enviado: 0, motivo: "já enviado hoje" });
+  const { rows } = await pool.query<InscricaoPush>("SELECT endpoint, p256dh, auth FROM push_inscricoes WHERE 'graca-diaria' = ANY(topicos)");
+  const dados = { title: "☀️ Graça Diária", body: dev.titulo + " · " + dev.versiculo_ref, url: "/devocional/" + dev.data + "/", tag: "graca-diaria" };
+  const res = { ok: 0, removida: 0, falhou: 0 };
+  for (let i = 0; i < rows.length; i += 20) {
+    const lote = await Promise.all(rows.slice(i, i + 20).map((s) => enviarPush(s, dados)));
+    lote.forEach((x) => res[x]++);
+  }
+  await pool.query("UPDATE push_envios SET total = $2, sucesso = $3 WHERE data = $1::date AND topico = 'graca-diaria'", [dev.data, rows.length, res.ok]);
+  console.log("push graça diária", dev.data, JSON.stringify(res));
+  return c.json({ ok: true, enviados: res.ok, removidas: res.removida, falharam: res.falhou });
 });
 
 /* ---------- login pelo próprio domínio (proxy oficial do Neon Better Auth) ----------
