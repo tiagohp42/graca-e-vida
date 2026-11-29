@@ -821,7 +821,7 @@
       aviso = document.createElement("div");
       aviso.className = "app-aviso"; aviso.setAttribute("role", "region"); aviso.setAttribute("aria-label", "Instalar o app");
       aviso.innerHTML = '<img src="/img/app/icone-192.png" alt="" width="40" height="40"><span><b>App da Graça e Vida</b><small>Graça Diária e agenda na tela inicial</small></span>' +
-        '<button type="button" class="app-aviso-sim">Instalar</button><button type="button" class="app-aviso-x" aria-label="Agora não">×</button>';
+        '<button type="button" class="app-aviso-sim">' + (ios ? "Como instalar" : "Instalar") + '</button><button type="button" class="app-aviso-x" aria-label="Agora não">×</button>';
       aviso.querySelector(".app-aviso-sim").addEventListener("click", instalar);
       aviso.querySelector(".app-aviso-x").addEventListener("click", function () { ls("cgv-app-aviso", Date.now()); aviso.remove(); });
       document.body.appendChild(aviso);
@@ -855,17 +855,23 @@
       }
       passoAPasso();
     }
+    // Onde fica o botão Compartilhar em cada navegador do iPhone
+    var ICO_COMPARTILHAR = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="ícone de compartilhar"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 11v9h14v-9"/></svg>';
+    var ondeCompartilhar = /CriOS/.test(ua) ? "no canto de cima, ao lado do endereço do site."
+      : /FxiOS|EdgiOS/.test(ua) ? "no menu do navegador (☰ ou •••)."
+      : "na barra do Safari (se não estiver à vista, toque antes em <b>•••</b>).";
     function passoAPasso() {
       var d = $("[data-app-ios]");
       if (!d) {
         d = document.createElement("dialog");
         d.className = "app-ios"; d.setAttribute("data-app-ios", "");
         d.innerHTML = ios
-          ? '<h2>Instalar no iPhone</h2><ol>' +
-            '<li>Toque em <b>Compartilhar</b> <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="ícone de compartilhar"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 11v9h14v-9"/></svg> na barra do Safari.</li>' +
-            '<li>Role a lista e toque em <b>Adicionar à Tela de Início</b>.</li>' +
-            '<li>Toque em <b>Adicionar</b>. O ícone da Graça e Vida aparece na sua tela.</li></ol>' +
-            '<p class="small">Se não aparecer a opção, abra o site no Safari.</p><button type="button" class="btn btn-preto">Entendi</button>'
+          ? '<h2>Instalar no iPhone</h2>' +
+            '<p class="small">No iPhone a Apple não deixa instalar com um toque. São 3 passos rápidos:</p><ol>' +
+            '<li>Toque em <b>Compartilhar</b> ' + ICO_COMPARTILHAR + ' ' + ondeCompartilhar + '</li>' +
+            '<li>Na lista, toque em <b>Adicionar à Tela de Início</b> (se não aparecer, deslize a lista para cima ou toque em <b>Mais</b>).</li>' +
+            '<li>Toque em <b>Adicionar</b>. O ícone da Graça e Vida aparece na sua tela; abra o app por ele.</li></ol>' +
+            '<button type="button" class="btn btn-preto">Entendi</button>'
           : '<h2>Instalar o app</h2><ol>' +
             '<li>Toque nos <b>três pontinhos ⋮</b> no canto de cima do navegador.</li>' +
             '<li>Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.</li>' +
