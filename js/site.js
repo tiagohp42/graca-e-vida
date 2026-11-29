@@ -795,7 +795,14 @@
     conexao();
 
     var instalado = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
-    if (instalado) return;
+    if (instalado) {
+      // O app sempre abre na Graça Diária. Alguns celulares (iPhone) abrem pela página em que a pessoa instalou;
+      // então, só na abertura do app, a página inicial leva para a Graça Diária. Depois dá para navegar normalmente.
+      var abriu = false;
+      try { abriu = sessionStorage.getItem("cgv-app-abriu") === "1"; sessionStorage.setItem("cgv-app-abriu", "1"); } catch (e) { /* ok */ }
+      if (!abriu && (location.pathname === "/" || location.pathname === "/index.html")) location.replace("/devocional/" + location.search);
+      return;
+    }
     var ua = navigator.userAgent;
     var ios = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     var celular = ios || /android/i.test(ua);

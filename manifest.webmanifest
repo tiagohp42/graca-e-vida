@@ -5,7 +5,7 @@
   "description": "Graça Diária, agenda, pedidos de oração e contribuição da Comunidade Graça e Vida, em Telêmaco Borba (PR).",
   "lang": "pt-BR",
   "dir": "ltr",
-  "start_url": "/?origem=app",
+  "start_url": "/devocional/?origem=app",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
