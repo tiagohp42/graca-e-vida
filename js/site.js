@@ -776,7 +776,88 @@
     });
   }
 
+  /* ---------- App (PWA): instalar o site na tela inicial do celular ---------- */
+  function app() {
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});
+    var instalado = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+    if (instalado) return;
+    var ua = navigator.userAgent;
+    var ios = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    var celular = ios || /android/i.test(ua);
+    var pedido = null;
+
+    // Botão no menu
+    var painel = $(".gaveta-painel");
+    var botaoMenu = null;
+    if (painel) {
+      botaoMenu = document.createElement("button");
+      botaoMenu.type = "button"; botaoMenu.className = "btn btn-app"; botaoMenu.hidden = true;
+      botaoMenu.innerHTML = '<span aria-hidden="true">📲</span> Instalar o app';
+      botaoMenu.addEventListener("click", instalar);
+      painel.appendChild(botaoMenu);
+    }
+
+    // Aviso discreto no rodapé do celular (some por 30 dias se a pessoa fechar)
+    var aviso = null;
+    function mostrarAviso() {
+      if (!celular || aviso) return;
+      var fechou = ls("cgv-app-aviso");
+      if (fechou && Date.now() - fechou < 30 * 864e5) return;
+      aviso = document.createElement("div");
+      aviso.className = "app-aviso"; aviso.setAttribute("role", "region"); aviso.setAttribute("aria-label", "Instalar o app");
+      aviso.innerHTML = '<img src="/img/app/icone-192.png" alt="" width="40" height="40"><span><b>App da Graça e Vida</b><small>Graça Diária e agenda na tela inicial</small></span>' +
+        '<button type="button" class="app-aviso-sim">Instalar</button><button type="button" class="app-aviso-x" aria-label="Agora não">×</button>';
+      aviso.querySelector(".app-aviso-sim").addEventListener("click", instalar);
+      aviso.querySelector(".app-aviso-x").addEventListener("click", function () { ls("cgv-app-aviso", Date.now()); aviso.remove(); });
+      document.body.appendChild(aviso);
+    }
+    function liberar() {
+      if (botaoMenu) botaoMenu.hidden = false;
+      // Só aparece a partir da 2ª visita, para não incomodar quem chegou agora
+      var visitas = (ls("cgv-visitas") || 0) + 1; ls("cgv-visitas", visitas);
+      if (visitas >= 2) setTimeout(mostrarAviso, 2500);
+    }
+
+    // Android/Chrome: o navegador avisa que dá para instalar
+    window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); pedido = e; liberar(); });
+    window.addEventListener("appinstalled", function () {
+      if (botaoMenu) botaoMenu.hidden = true;
+      if (aviso) aviso.remove();
+    });
+    // iPhone: não tem esse aviso; mostramos o passo a passo
+    if (ios) liberar();
+
+    function instalar() {
+      if (pedido) {
+        pedido.prompt();
+        pedido.userChoice.then(function (r) {
+          if (r.outcome === "accepted") { if (botaoMenu) botaoMenu.hidden = true; if (aviso) aviso.remove(); }
+          pedido = null;
+        });
+        return;
+      }
+      passoAPassoIos();
+    }
+    function passoAPassoIos() {
+      var d = $("[data-app-ios]");
+      if (!d) {
+        d = document.createElement("dialog");
+        d.className = "app-ios"; d.setAttribute("data-app-ios", "");
+        d.innerHTML = '<h2>Instalar no iPhone</h2><ol>' +
+          '<li>Toque em <b>Compartilhar</b> <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="ícone de compartilhar"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 11v9h14v-9"/></svg> na barra do Safari.</li>' +
+          '<li>Role a lista e toque em <b>Adicionar à Tela de Início</b>.</li>' +
+          '<li>Toque em <b>Adicionar</b>. O ícone da Graça e Vida aparece na sua tela.</li></ol>' +
+          '<p class="small">Se não aparecer a opção, abra o site no Safari.</p><button type="button" class="btn btn-preto">Entendi</button>';
+        d.querySelector("button").addEventListener("click", function () { d.close(); });
+        d.addEventListener("click", function (e) { if (e.target === d) d.close(); });
+        document.body.appendChild(d);
+      }
+      if (d.showModal) d.showModal(); else d.setAttribute("open", "");
+    }
+  }
+
   comum();
+  try { app(); } catch (e) { /* o app é um extra: nunca pode quebrar o site */ }
   var p = document.body.getAttribute("data-pagina");
   ({ inicio: inicio, eventos: eventos, aovivo: aovivo, oracao: oracao, primeira: primeira, downloads: downloads, missoes: missoes, "missoes-contribua": missoesContribua }[p] || function () {})();
 })();

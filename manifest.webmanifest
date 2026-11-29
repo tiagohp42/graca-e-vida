@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "Comunidade Graça e Vida",
+  "short_name": "Graça e Vida",
+  "description": "Graça Diária, agenda, pedidos de oração e contribuição da Comunidade Graça e Vida, em Telêmaco Borba (PR).",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "start_url": "/?origem=app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0B0907",
+  "theme_color": "#0B0907",
+  "categories": ["lifestyle", "education", "books"],
+  "icons": [
+    { "src": "/img/app/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/img/app/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/img/app/icone-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Graça Diária", "short_name": "Graça Diária", "url": "/devocional/", "icons": [{ "src": "/img/app/icone-192.png", "sizes": "192x192" }] },
+    { "name": "Pedido de oração", "short_name": "Oração", "url": "/oracao/", "icons": [{ "src": "/img/app/icone-192.png", "sizes": "192x192" }] },
+    { "name": "Agenda e eventos", "short_name": "Agenda", "url": "/eventos/", "icons": [{ "src": "/img/app/icone-192.png", "sizes": "192x192" }] },
+    { "name": "Contribua", "short_name": "Contribua", "url": "/contribua/", "icons": [{ "src": "/img/app/icone-192.png", "sizes": "192x192" }] }
+  ]
+}

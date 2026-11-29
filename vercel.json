@@ -7,6 +7,21 @@
       "dest": "https://br-wild-tooth-bdylubb6-api.compute.c-8.us-east-2.aws.neon.tech/auth/$1"
     },
     {
+      "src": "/sw.js",
+      "headers": {
+        "cache-control": "no-cache",
+        "service-worker-allowed": "/"
+      },
+      "continue": true
+    },
+    {
+      "src": "/manifest.webmanifest",
+      "headers": {
+        "content-type": "application/manifest+json; charset=utf-8"
+      },
+      "continue": true
+    },
+    {
       "handle": "filesystem"
     },
     {
