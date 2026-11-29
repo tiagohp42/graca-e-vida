@@ -102,6 +102,21 @@
   .adm .cal-esp .qd{font-weight:700;color:#865F18;font-variant-numeric:tabular-nums;white-space:nowrap}
   .adm .cal-esp .ideia{grid-column:2}
   .adm .cal-esp button{grid-column:2;justify-self:start;font:inherit;font-size:12px;font-weight:700;color:#865F18;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline}
+  .adm .dev-prog{margin:14px 0;padding:14px;border:1px solid #d9cbb0;border-radius:12px;background:#fffdf8}
+  .adm .dev-prog h3{margin:0 0 8px;font-size:1.05rem}
+  .adm .dev-prog h3 .n{font-family:var(--fonte-corpo,inherit);font-size:.85rem;font-weight:400;color:var(--texto2)}
+  .adm .dev-prog ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+  .adm .dev-prog li button{width:100%;display:grid;grid-template-columns:7.5em auto 1fr;gap:4px 10px;align-items:center;text-align:left;font:inherit;font-size:14px;background:#fff;border:1px solid #eadfca;border-radius:10px;padding:9px 12px;cursor:pointer;color:#17120D}
+  .adm .dev-prog li button:hover{border-color:#865F18}
+  .adm .dev-prog li .qd{font-weight:700;font-variant-numeric:tabular-nums}
+  .adm .dev-prog li .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  @media (max-width:560px){.adm .dev-prog li button{grid-template-columns:auto 1fr}.adm .dev-prog li .t{grid-column:1/-1;white-space:normal}}
+  .adm .dev-falta{margin:0 0 10px;font-size:13px;color:#6b4a00;background:#fff1c9;border-radius:8px;padding:8px 10px}
+  .adm .dev-falta button,.adm .aviso-fds button{font:inherit;font-weight:700;color:#865F18;background:none;border:0;padding:0 2px;cursor:pointer;text-decoration:underline}
+  .adm .aviso-fds{margin:6px 0 0;font-size:13px;color:#9b1c1c;background:#fdeaea;border-radius:8px;padding:8px 10px;line-height:1.5}
+  .adm .dev-msg{margin:14px 0 0;padding:10px 12px;border-radius:8px;font-weight:600;background:#fdeaea;color:#9b1c1c}
+  .adm .dev-msg.ok{background:#e6f4ea;color:#1e5b31}
+  .adm .dev-sub-lista{font-size:1rem;margin:18px 0 6px}
   .adm .dica-sazonal{margin:6px 0 0;font-size:13px;color:#865F18;background:#fff6e6;border-radius:8px;padding:8px 10px}
   .adm .cal-dia.fds{background:#f3efe8;color:#b3a894;cursor:default;border-color:transparent}
   .adm .cal-dia.fora{visibility:hidden}
@@ -308,6 +323,11 @@
       <div class="cartao">
         <h2>Graça Diária</h2>
         <p class="msg">Um devocional por dia útil (segunda a sexta), na versão <strong>NVT</strong> (Nova Versão Transformadora). O que está <strong>agendado</strong> aparece no site às <strong>6h</strong> do dia; o <strong>rascunho</strong> não aparece. Toque numa Graça Diária da lista para editar.</p>
+        <div class="dev-prog" data-dev-prog>
+          <h3>Programados <span class="n" data-dev-prog-n></span></h3>
+          <p class="dev-falta" data-dev-falta hidden></p>
+          <ul data-dev-prog-lista></ul>
+        </div>
         <div class="cal-dev" data-cal-dev>
           <div class="cal-cab"><button class="btn btn-borda btn-sm" type="button" data-cal-ant aria-label="Mês anterior">‹</button><b data-cal-mes></b><button class="btn btn-borda btn-sm" type="button" data-cal-prox aria-label="Próximo mês">›</button></div>
           <div class="cal-grade" data-cal-grade></div>
@@ -315,6 +335,7 @@
           <div class="cal-esp" data-cal-esp hidden><h4>Datas especiais deste mês</h4><ul data-cal-esp-lista></ul></div>
         </div>
         <button class="btn btn-preto btn-sm" type="button" data-dev-nova>✍️ Escrever nova Graça Diária</button>
+        <h3 class="dev-sub-lista">Já publicadas e rascunhos antigos</h3>
         <div class="tabela" data-dev-lista></div>
       </div>
       <form class="cartao" data-form-dev hidden>
@@ -328,7 +349,7 @@
         </div>
         <input type="hidden" name="id">
         <div class="grade">
-          <div class="campo"><label class="lbl" for="dv-data">Dia *</label><input id="dv-data" name="data" type="date" required></div>
+          <div class="campo"><label class="lbl" for="dv-data">Dia *</label><input id="dv-data" name="data" type="date" required><div class="aviso-fds" data-dev-fds hidden></div></div>
           <div class="campo"><label class="lbl" for="dv-tema">Tema da semana</label><input id="dv-tema" name="tema" maxlength="60" list="temas-dev" placeholder="Escolha ou escreva"><datalist id="temas-dev"><option value="Escreve a visão"><option value="Família"><option value="Finanças e trabalho"><option value="Ministério e chamado"><option value="Vida pessoal e saúde"><option value="Natal"><option value="Virada"></datalist><p class="dica-sazonal" data-dev-sazonal hidden></p></div>
           <div class="campo"><label class="lbl" for="dv-autor">Autor</label><input id="dv-autor" name="autor" maxlength="80" placeholder="Felipe Souza"></div>
           <div class="campo largo"><label class="lbl" for="dv-t">Título *</label><input id="dv-t" name="titulo" required maxlength="120" placeholder="Nova a cada manhã"></div>
@@ -349,6 +370,7 @@
           <div class="campo"><label class="lbl" for="dv-qr">Qual é a certa?</label><select id="dv-qr" name="quiz_correta"><option value="">Escolha</option><option value="a">A</option><option value="b">B</option><option value="c">C</option></select></div>
           <div class="campo largo"><label class="lbl" for="dv-qe">Explicação <span class="opc">(aparece depois que a pessoa responde)</span></label><input id="dv-qe" name="quiz_explicacao" maxlength="600"></div>
         </div>
+        <p class="dev-msg" data-dev-msg role="status" aria-live="polite" hidden></p>
         <div class="linha-botoes">
           <button class="btn btn-preto btn-sm" type="submit">Agendar</button>
           <button class="btn btn-borda btn-sm" type="button" data-dev-rascunho>Salvar rascunho</button>
