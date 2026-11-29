@@ -576,3 +576,42 @@ body.menu-aberto .wa-flutuante{display:none}
 .gd-push.ativo{background:#f3f9f4;border-color:#cfe6d4}
 .gd-push.ativo .btn{background:transparent;color:var(--texto2);border:1px solid var(--borda)}
 @media (max-width:420px){.gd-push{flex-wrap:wrap}.gd-push .btn{width:100%}}
+/* Faixa de aviso da página inicial (Avisos da Área da equipe) */
+.faixa-aviso{background:var(--grad-ouro);color:var(--preto)}
+.faixa-aviso[hidden]{display:none}
+.faixa-aviso-linha{display:flex;align-items:center;justify-content:center;gap:10px 16px;flex-wrap:wrap;padding-top:12px;padding-bottom:12px;text-align:center}
+.faixa-aviso-linha p{margin:0;font-weight:700;font-size:15px;line-height:1.4}
+.faixa-aviso-linha .btn{min-height:40px;flex:none}
+.faixa-aviso-linha + .faixa-aviso-linha{border-top:1px solid rgba(11,9,7,.15)}
+/* Campanha Projeto de Vida 2027 (/projeto-de-vida/) */
+.pv-hero{display:grid;gap:24px;padding-top:clamp(36px,6vw,72px);padding-bottom:clamp(36px,5vw,56px)}
+.pv-topo.com-arte .pv-hero{grid-template-columns:minmax(0,1fr)}
+.pv-arte{width:100%;max-width:720px;border-radius:16px;box-shadow:0 14px 40px rgba(0,0,0,.45)}
+.pv-versiculo{font-family:var(--serif);font-style:italic;font-size:clamp(20px,2.6vw,26px);line-height:1.35;color:#F3EBDD;margin:0}
+.pv-versiculo cite{display:block;font-family:var(--sans);font-style:normal;font-size:14px;font-weight:700;color:var(--ouro);margin-top:6px}
+.pv-contagem{display:inline-flex;align-items:baseline;gap:10px;align-self:flex-start;border:1.5px solid rgba(225,198,106,.6);border-radius:14px;padding:10px 16px;margin-top:6px}
+.pv-contagem[hidden]{display:none}
+.pv-contagem b{font-size:34px;color:var(--ouro);font-variant-numeric:tabular-nums}
+.pv-contagem span{color:#E9E2D6;font-weight:600}
+.pv-passos{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.pv-passos li{display:flex;gap:14px;background:#fff;border-radius:16px;padding:18px;box-shadow:0 8px 22px rgba(23,18,13,.05)}
+.pv-passos b{display:block;font-size:17px;margin-bottom:4px}
+.pv-passos p{margin:0;font-size:15px;line-height:1.55;color:var(--texto2)}
+.pv-num{flex:none;width:36px;height:36px;border-radius:50%;background:var(--grad-ouro);color:var(--preto);font-weight:800;display:grid;place-items:center}
+.pv-agenda{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.pv-agenda li{display:flex;align-items:center;gap:16px;background:#fff;border-radius:14px;padding:14px 16px;border:1.5px solid transparent}
+.pv-agenda li div{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.pv-agenda small{color:var(--texto3)}
+.pv-dia{flex:none;font-weight:800;font-size:18px;color:var(--ouro-escuro);min-width:56px;font-variant-numeric:tabular-nums}
+.pv-agenda li.passou{opacity:.55}
+.pv-agenda li.atual{border-color:var(--ouro);box-shadow:0 10px 26px rgba(134,95,24,.18)}
+.pv-agenda li.pv-virada{background:var(--preto);color:#fff}
+.pv-agenda li.pv-virada small{color:#CFC6B8}
+.pv-agenda li.pv-virada .pv-dia{color:var(--ouro)}
+.pv-selo{align-self:flex-start;margin-top:4px;background:var(--grad-ouro);color:var(--preto);font-size:12px;font-weight:800;border-radius:999px;padding:3px 10px}
+.pv-devs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.pv-devs a{display:flex;flex-direction:column;gap:2px;background:rgba(255,255,255,.06);border:1px solid rgba(225,198,106,.25);border-radius:12px;padding:12px 14px;color:#fff;text-decoration:none;min-height:44px}
+.pv-devs a:hover{background:rgba(255,255,255,.1)}
+.pv-dev-dia{font-size:12px;font-weight:700;color:var(--ouro);text-transform:uppercase;letter-spacing:.06em}
+.pv-devs small{color:#CFC6B8}
+.pv-vazio{color:#CFC6B8}

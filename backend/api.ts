@@ -306,6 +306,8 @@ function csv(rows: Record<string, unknown>[]): string {
 
 /* ---------- Graça Diária ---------- */
 const HOJE_SP = "(now() AT TIME ZONE 'America/Sao_Paulo')::date";
+// Publicado = agendado e já no dia (horário de Brasília). Usado em todo lugar que mostra devocional ao público.
+const SQL_PUBLICADO = `situacao = 'agendado' AND data <= ${HOJE_SP}`;
 const SQL_DEVOCIONAL = `SELECT to_char(data, 'YYYY-MM-DD') AS data, titulo, versiculo_ref, versiculo, reflexao, oracao, pergunta, desafio,
   leituras, quiz_pergunta, quiz_opcao_a, quiz_opcao_b, quiz_opcao_c, quiz_correta, quiz_explicacao FROM devocionais`;
 const SQL_DEVOCIONAL_ADMIN = `SELECT id::text, to_char(data, 'YYYY-MM-DD') AS data, titulo, versiculo_ref, versiculo, reflexao, oracao, pergunta, desafio,
@@ -351,6 +353,21 @@ app.get("/", async (c) => {
        WHERE situacao = 'agendado' AND data <= ${HOJE_SP} ORDER BY data DESC LIMIT 30`,
     );
     return c.json({ ok: true, devocional: rows[0] || null, hoje: (await pool.query(`SELECT to_char(${HOJE_SP}, 'YYYY-MM-DD') AS d`)).rows[0].d, recentes: recentes.rows });
+  }
+  if (acao === "avisos") {
+    // Faixas de aviso que estão valendo agora (o período é controlado pelo banco, não pelo navegador)
+    const { rows } = await pool.query(
+      `SELECT id::text, texto, botao_texto, botao_link FROM avisos WHERE ativo AND now() >= inicio AND now() < fim ORDER BY inicio DESC LIMIT 3`);
+    return c.json({ ok: true, avisos: rows });
+  }
+  if (acao === "devocionais") {
+    // Lista dos publicados num período (ex.: os devocionais da campanha), sem o texto completo
+    const de = data(c.req.query("de")), ate = data(c.req.query("ate"));
+    const { rows } = await pool.query(
+      `SELECT to_char(data, 'YYYY-MM-DD') AS data, titulo, versiculo_ref FROM devocionais
+       WHERE ${SQL_PUBLICADO} AND ($1::date IS NULL OR data >= $1::date) AND ($2::date IS NULL OR data <= $2::date)
+       ORDER BY data DESC LIMIT 60`, [de, ate]);
+    return c.json({ ok: true, devocionais: rows });
   }
   if (acao === "eventos") {
     const { rows } = await pool.query<Evento>(
@@ -934,6 +951,52 @@ app.post("/admin/devocionais/:id/excluir", podeDevocionais, async (c) => {
   const { rows } = await pool.query("DELETE FROM devocionais WHERE id = $1 RETURNING titulo, to_char(data, 'YYYY-MM-DD') AS data", [id]);
   if (!rows[0]) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
   await registrar(quem(c), "excluiu Graça Diária", rows[0].titulo, { data: rows[0].data });
+  return c.json({ ok: true });
+});
+
+/* ---------- avisos do site (mesmas pessoas que cuidam dos eventos) ---------- */
+const SQL_AVISO = `SELECT id::text, texto, botao_texto, botao_link, ativo,
+  to_char(inicio AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD"T"HH24:MI') AS inicio,
+  to_char(fim AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD"T"HH24:MI') AS fim,
+  (ativo AND now() >= inicio AND now() < fim) AS no_ar, criado_por FROM avisos`;
+app.get("/admin/avisos", podeEventos, async (c) => {
+  const { rows } = await pool.query(SQL_AVISO + " ORDER BY fim DESC, id DESC LIMIT 100");
+  return c.json({ ok: true, avisos: rows });
+});
+app.post("/admin/avisos", podeEventos, async (c) => {
+  const a = quem(c);
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const texto = txt(d.texto, 200), botao = txt(d.botao_texto, 40) || null, link = txt(d.botao_link, 300) || null;
+  const quando = (v: unknown) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(v || "")) ? String(v) : null);
+  const inicio = quando(d.inicio), fim = quando(d.fim);
+  if (!texto || !fim) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  // Link do botão: página do próprio site (/...) ou endereço https
+  if (link && !/^\/[a-z0-9\-\/?=&#._]*$/i.test(link) && !/^https:\/\//i.test(link)) return c.json({ ok: false, erro: "link-invalido" }, 400);
+  const valores = [texto, botao, link, inicio, fim, d.ativo !== false];
+  const id = txt(d.id, 20);
+  // As datas do formulário são no horário de Brasília
+  if (/^\d+$/.test(id)) {
+    const { rowCount } = await pool.query(
+      `UPDATE avisos SET texto=$2, botao_texto=$3, botao_link=$4,
+         inicio=COALESCE($5::timestamp AT TIME ZONE 'America/Sao_Paulo', inicio), fim=$6::timestamp AT TIME ZONE 'America/Sao_Paulo',
+         ativo=$7, atualizado_em=now() WHERE id = $1`, [id, ...valores]);
+    if (!rowCount) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+    await registrar(a, "editou aviso", texto, { aviso: id });
+    return c.json({ ok: true, id });
+  }
+  const { rows: [r] } = await pool.query(
+    `INSERT INTO avisos (texto, botao_texto, botao_link, inicio, fim, ativo, criado_por)
+     VALUES ($1,$2,$3,COALESCE($4::timestamp AT TIME ZONE 'America/Sao_Paulo', now()),$5::timestamp AT TIME ZONE 'America/Sao_Paulo',$6,$7) RETURNING id::text`,
+    [...valores, a.email]);
+  await registrar(a, "criou aviso", texto, { aviso: r.id });
+  return c.json({ ok: true, id: r.id });
+});
+app.post("/admin/avisos/:id/excluir", podeEventos, async (c) => {
+  const id = c.req.param("id") || "";
+  if (!/^\d+$/.test(id)) return c.json({ ok: false, erro: "id-invalido" }, 400);
+  const { rows } = await pool.query("DELETE FROM avisos WHERE id = $1 RETURNING texto", [id]);
+  if (!rows[0]) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+  await registrar(quem(c), "excluiu aviso", rows[0].texto, { aviso: id });
   return c.json({ ok: true });
 });
 

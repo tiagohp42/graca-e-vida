@@ -235,7 +235,31 @@
   }
 
   /* ---------- Página: Início ---------- */
+  /* ---------- Faixa de aviso (editada na Área da equipe; o período é controlado pelo servidor) ---------- */
+  function avisos() {
+    var caixa = $("[data-avisos]");
+    if (!caixa || !temApi) return;
+    fetch(API + "/?acao=avisos").then(function (r) { return r.json(); }).then(function (j) {
+      var lista = (j && j.avisos) || [];
+      if (!lista.length) return;
+      caixa.textContent = "";
+      lista.forEach(function (a) {
+        var linha = document.createElement("div"); linha.className = "wrap faixa-aviso-linha";
+        var t = document.createElement("p"); t.textContent = a.texto; linha.appendChild(t);
+        // Link só para páginas do site ou https (o servidor já valida; aqui é a segunda trava)
+        if (a.botao_texto && a.botao_link && (/^\/[^\/]/.test(a.botao_link) || /^https:\/\//i.test(a.botao_link))) {
+          var b = document.createElement("a"); b.className = "btn btn-preto btn-sm"; b.href = a.botao_link; b.textContent = a.botao_texto;
+          if (/^https:/i.test(a.botao_link)) b.rel = "noopener";
+          linha.appendChild(b);
+        }
+        caixa.appendChild(linha);
+      });
+      caixa.hidden = false;
+    }).catch(function () {});
+  }
+
   function inicio() {
+    avisos();
     var el = $("[data-proximo-culto]");
     if (el) {
       var at = function () {

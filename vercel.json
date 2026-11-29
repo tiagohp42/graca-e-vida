@@ -29,7 +29,7 @@
       "dest": "/devocional/index.html"
     },
     {
-      "src": "/equipe/(pedidos|visitantes|inscricoes|graca-diaria|eventos|usuarios|historico)(/[0-9]*)?/?",
+      "src": "/equipe/(pedidos|visitantes|inscricoes|graca-diaria|eventos|avisos|usuarios|historico)(/[0-9]*)?/?",
       "dest": "/equipe/index.html"
     },
     {

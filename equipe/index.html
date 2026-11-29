@@ -277,6 +277,28 @@
       <div class="cartao"><h2>Eventos</h2><div class="tabela" data-lista-eventos></div></div>
     </section>
 
+    <!-- Avisos do site: faixa na página inicial (quem cuida dos eventos) -->
+    <section class="equipe" data-sec="avisos" hidden>
+      <form class="cartao" data-form-aviso>
+        <h2 data-av-titulo-form>Novo aviso</h2>
+        <p class="msg">A faixa aparece no topo da página inicial entre o início e o fim, e some sozinha depois.</p>
+        <input type="hidden" name="id">
+        <div class="grade">
+          <div class="campo largo"><label class="lbl" for="av-t">Texto do aviso * <span class="opc">(curto: até 200 letras)</span></label><input id="av-t" name="texto" required maxlength="200" placeholder="Projeto de Vida 2027: traga sua folha todo domingo de dezembro, às 19h"></div>
+          <div class="campo"><label class="lbl" for="av-bt">Texto do botão</label><input id="av-bt" name="botao_texto" maxlength="40" placeholder="Saiba mais"></div>
+          <div class="campo"><label class="lbl" for="av-bl">Link do botão <span class="opc">(página do site, ex.: /projeto-de-vida/)</span></label><input id="av-bl" name="botao_link" maxlength="300" placeholder="/projeto-de-vida/"></div>
+          <div class="campo"><label class="lbl" for="av-i">Começa em</label><input id="av-i" name="inicio" type="datetime-local"></div>
+          <div class="campo"><label class="lbl" for="av-f">Termina em *</label><input id="av-f" name="fim" type="datetime-local" required></div>
+          <div class="campo" style="justify-content:flex-end"><label class="check"><input type="checkbox" name="ativo" checked> Mostrar no site</label></div>
+        </div>
+        <div class="linha-botoes">
+          <button class="btn btn-preto btn-sm" type="submit">Salvar aviso</button>
+          <button class="btn btn-borda btn-sm" type="button" data-av-cancelar hidden>Cancelar edição</button>
+        </div>
+      </form>
+      <div class="cartao"><h2>Avisos</h2><div class="tabela" data-lista-avisos></div></div>
+    </section>
+
     <!-- Equipe e permissões (só super admin) -->
     <section class="equipe" data-sec="equipe" hidden>
       <div class="cartao">

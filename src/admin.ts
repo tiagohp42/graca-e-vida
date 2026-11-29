@@ -36,12 +36,12 @@ const NIVEL: Record<string, string> = {
 };
 const ABAS: Record<string, string> = {
   oracao: "Pedidos de oração", visitantes: "Visitantes", inscricoes: "Inscrições",
-  devocionais: "Graça Diária", eventos: "Eventos", equipe: "Usuários", historico: "Histórico",
+  devocionais: "Graça Diária", eventos: "Eventos", avisos: "Avisos", equipe: "Usuários", historico: "Histórico",
 };
 
 /* ---------- endereços: /equipe/<aba>/<id> (links diretos para notificações e app) ---------- */
 const BASE = "/equipe/";
-const SLUG: Record<string, string> = { oracao: "pedidos", visitantes: "visitantes", inscricoes: "inscricoes", eventos: "eventos", devocionais: "graca-diaria", equipe: "usuarios", historico: "historico" };
+const SLUG: Record<string, string> = { oracao: "pedidos", visitantes: "visitantes", inscricoes: "inscricoes", eventos: "eventos", avisos: "avisos", devocionais: "graca-diaria", equipe: "usuarios", historico: "historico" };
 const DO_SLUG: Record<string, string> = Object.fromEntries(Object.entries(SLUG).map(([k, v]) => [v, k]));
 function lerRota(): { aba?: string; id?: string } {
   const m = location.pathname.match(/\/equipe\/([a-z-]+)(?:\/(\d+))?/);
@@ -184,7 +184,7 @@ async function naConta(p: Res) {
 /* ---------- abas ---------- */
 function abasPermitidas(): string[] {
   const p = eu!.perm;
-  return [...p.tabelas, ...(p.devocionais ? ["devocionais"] : []), ...(p.eventos ? ["eventos"] : []), ...(p.usuarios ? ["equipe"] : []), "historico"];
+  return [...p.tabelas, ...(p.devocionais ? ["devocionais"] : []), ...(p.eventos ? ["eventos", "avisos"] : []), ...(p.usuarios ? ["equipe"] : []), "historico"];
 }
 function montarAbas() {
   const lista = abasPermitidas();
@@ -213,6 +213,7 @@ function abrir(nova: string, id?: string, trocarUrl = false) {
   }
   if (aba === "devocionais") { formDev.hidden = true; return carregarDevocionais(); }
   if (aba === "eventos") return carregarEventos();
+  if (aba === "avisos") return carregarAvisos();
   if (aba === "equipe") return carregarEquipe();
   if (aba === "historico") return carregarHistorico();
 }
@@ -603,6 +604,73 @@ $("[data-lista-eventos]").addEventListener("click", async (e) => {
     ex.disabled = true;
     await api("/admin/eventos/" + ex.dataset.evExcluir + "/excluir", { method: "POST" }).catch(() => { status.textContent = "Não conseguimos excluir agora."; });
     await carregarEventos();
+  }
+});
+
+/* ---------- avisos do site (faixa na página inicial) ---------- */
+type Aviso = { id: string; texto: string; botao_texto: string | null; botao_link: string | null; inicio: string; fim: string; ativo: boolean; no_ar: boolean; criado_por: string };
+const formAviso = $<HTMLFormElement>("[data-form-aviso]");
+let avisos: Aviso[] = [];
+const dataHora = (v: string) => { const [d, h] = v.split("T"); return d.split("-").reverse().join("/") + " " + h; };
+
+async function carregarAvisos() {
+  try {
+    avisos = (await api("/admin/avisos")).avisos;
+    const agora = new Date().toISOString().slice(0, 16);
+    $("[data-lista-avisos]").innerHTML = avisos.length === 0 ? vazio("Nenhum aviso criado ainda.") :
+      '<table class="cartoes"><thead><tr><th>Aviso</th><th>Período</th><th>Situação</th><th></th></tr></thead><tbody>' +
+      avisos.map((v) => '<tr><td data-rotulo="Aviso"><b>' + esc(v.texto) + "</b>" + (v.botao_texto ? "<br><small>Botão: " + esc(v.botao_texto) + " → " + esc(v.botao_link || "") + "</small>" : "") +
+        '</td><td data-rotulo="Período">' + esc(dataHora(v.inicio)) + " até " + esc(dataHora(v.fim)) + '</td><td data-rotulo="Situação">' +
+        (v.no_ar ? '<span class="tag">No ar</span>' : !v.ativo ? '<span class="tag bloq">Escondido</span>' : v.fim < agora ? '<span class="tag">Encerrado</span>' : '<span class="tag">Agendado</span>') +
+        '</td><td><div class="acoes"><button class="btn btn-borda" type="button" data-av-editar="' + esc(v.id) + '">Editar</button>' +
+        '<button class="btn btn-borda" type="button" data-av-excluir="' + esc(v.id) + '">Excluir</button></div></td></tr>').join("") +
+      "</tbody></table>";
+  } catch { status.textContent = "Não conseguimos carregar os avisos agora."; }
+}
+function limparAviso() {
+  formAviso.reset();
+  (formAviso.elements.namedItem("id") as HTMLInputElement).value = "";
+  $("[data-av-titulo-form]").textContent = "Novo aviso";
+  $("[data-av-cancelar]").hidden = true;
+}
+formAviso.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(formAviso);
+  status.textContent = "Salvando…";
+  try {
+    await api("/admin/avisos", {
+      method: "POST",
+      body: JSON.stringify({ id: fd.get("id"), texto: fd.get("texto"), botao_texto: fd.get("botao_texto"), botao_link: fd.get("botao_link"),
+        inicio: fd.get("inicio"), fim: fd.get("fim"), ativo: fd.get("ativo") === "on" }),
+    });
+    limparAviso();
+    status.textContent = "Aviso salvo.";
+    await carregarAvisos();
+  } catch (x) {
+    const m = (x as Error).message;
+    status.textContent = m === "link-invalido" ? "O link do botão precisa ser uma página do site (começando com /) ou um endereço https://."
+      : m === "faltam-dados" ? "Preencha o texto e quando o aviso termina." : "Não conseguimos salvar o aviso agora.";
+  }
+});
+$("[data-av-cancelar]").addEventListener("click", limparAviso);
+$("[data-lista-avisos]").addEventListener("click", async (e) => {
+  const alvo = e.target as HTMLElement;
+  const ed = alvo.closest<HTMLButtonElement>("[data-av-editar]");
+  const ex = alvo.closest<HTMLButtonElement>("[data-av-excluir]");
+  if (ed) {
+    const v = avisos.find((x) => x.id === ed.dataset.avEditar)!;
+    const f = formAviso.elements;
+    const set = (n: string, val: unknown) => { (f.namedItem(n) as HTMLInputElement).value = val == null ? "" : String(val); };
+    set("id", v.id); set("texto", v.texto); set("botao_texto", v.botao_texto); set("botao_link", v.botao_link); set("inicio", v.inicio); set("fim", v.fim);
+    (f.namedItem("ativo") as HTMLInputElement).checked = v.ativo;
+    $("[data-av-titulo-form]").textContent = "Editar aviso";
+    $("[data-av-cancelar]").hidden = false;
+    formAviso.scrollIntoView({ behavior: "smooth" });
+  }
+  if (ex && confirm("Excluir este aviso? Ele sai do site na hora.")) {
+    ex.disabled = true;
+    await api("/admin/avisos/" + ex.dataset.avExcluir + "/excluir", { method: "POST" }).catch(() => { status.textContent = "Não conseguimos excluir agora."; });
+    await carregarAvisos();
   }
 });
 
