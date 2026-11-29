@@ -826,6 +826,8 @@
     });
     // iPhone: não tem esse aviso; mostramos o passo a passo
     if (ios) liberar();
+    // Android sem o aviso do navegador (já recusou ou usa outro navegador): o botão do menu ensina o caminho
+    else if (celular && botaoMenu) botaoMenu.hidden = false;
 
     function instalar() {
       if (pedido) {
@@ -836,18 +838,24 @@
         });
         return;
       }
-      passoAPassoIos();
+      passoAPasso();
     }
-    function passoAPassoIos() {
+    function passoAPasso() {
       var d = $("[data-app-ios]");
       if (!d) {
         d = document.createElement("dialog");
         d.className = "app-ios"; d.setAttribute("data-app-ios", "");
-        d.innerHTML = '<h2>Instalar no iPhone</h2><ol>' +
-          '<li>Toque em <b>Compartilhar</b> <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="ícone de compartilhar"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 11v9h14v-9"/></svg> na barra do Safari.</li>' +
-          '<li>Role a lista e toque em <b>Adicionar à Tela de Início</b>.</li>' +
-          '<li>Toque em <b>Adicionar</b>. O ícone da Graça e Vida aparece na sua tela.</li></ol>' +
-          '<p class="small">Se não aparecer a opção, abra o site no Safari.</p><button type="button" class="btn btn-preto">Entendi</button>';
+        d.innerHTML = ios
+          ? '<h2>Instalar no iPhone</h2><ol>' +
+            '<li>Toque em <b>Compartilhar</b> <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="ícone de compartilhar"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 11v9h14v-9"/></svg> na barra do Safari.</li>' +
+            '<li>Role a lista e toque em <b>Adicionar à Tela de Início</b>.</li>' +
+            '<li>Toque em <b>Adicionar</b>. O ícone da Graça e Vida aparece na sua tela.</li></ol>' +
+            '<p class="small">Se não aparecer a opção, abra o site no Safari.</p><button type="button" class="btn btn-preto">Entendi</button>'
+          : '<h2>Instalar o app</h2><ol>' +
+            '<li>Toque nos <b>três pontinhos ⋮</b> no canto de cima do navegador.</li>' +
+            '<li>Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.</li>' +
+            '<li>Confirme. O ícone da Graça e Vida aparece na sua tela.</li></ol>' +
+            '<p class="small">Funciona melhor no Chrome.</p><button type="button" class="btn btn-preto">Entendi</button>';
         d.querySelector("button").addEventListener("click", function () { d.close(); });
         d.addEventListener("click", function (e) { if (e.target === d) d.close(); });
         document.body.appendChild(d);
