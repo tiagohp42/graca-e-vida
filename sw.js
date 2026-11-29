@@ -4,7 +4,7 @@
    - Imagens: usa a cópia guardada (mudam pouco) e atualiza por trás.
    - Dados públicos da API (Graça Diária, agenda, mural): internet primeiro; sem sinal, a última resposta guardada.
    - Nunca guarda: painel da equipe, login, envios de formulário e qualquer pedido com login (Authorization). */
-var VERSAO = "cgv-v3";
+var VERSAO = "cgv-v4";
 var PAGINAS = VERSAO + "-paginas", IMAGENS = VERSAO + "-imagens", DADOS = VERSAO + "-dados";
 var API = "https://br-wild-tooth-bdylubb6-api.compute.c-8.us-east-2.aws.neon.tech";
 var ACOES_PUBLICAS = ["devocional", "eventos", "mural"];

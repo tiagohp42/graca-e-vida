@@ -616,7 +616,29 @@
     var cfg = C.AO_VIVO || { diaDaSemana: 0, inicio: "19:00", fim: "21:30" };
     var ini = hm(cfg.inicio), fimH = hm(cfg.fim);
     var player = $("[data-player]"), capa = $("[data-capa]");
-    var embutido = false;
+    var embutido = false; // "vivo" = transmissão automática; "escolha" = a pessoa tocou play
+    var canal = C.YOUTUBE_CANAL_ID || "";
+    // Lista automática do YouTube com as transmissões já feitas (a mais recente primeiro)
+    var listaCultos = canal ? "UULV" + canal.slice(2) : "";
+    function embutir(src, titulo, modo) {
+      var velho = $("iframe", player); if (velho) velho.remove();
+      var f = document.createElement("iframe");
+      f.src = src;
+      f.title = titulo;
+      f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+      f.allowFullscreen = true;
+      player.appendChild(f); capa.hidden = true; embutido = modo;
+    }
+    var playBtn = $("[data-play]");
+    if (playBtn && canal) playBtn.addEventListener("click", function (e) {
+      e.preventDefault();
+      var j = janela(new Date()), now = new Date();
+      if (j.hoje && now >= j.antes && now <= j.fim) {
+        embutir("https://www.youtube.com/embed/live_stream?channel=" + encodeURIComponent(canal) + "&autoplay=1&playsinline=1&rel=0", "Culto ao vivo · Comunidade Graça e Vida", "vivo");
+      } else {
+        embutir("https://www.youtube-nocookie.com/embed/videoseries?list=" + encodeURIComponent(listaCultos) + "&autoplay=1&playsinline=1&rel=0", "Último culto · Comunidade Graça e Vida", "escolha");
+      }
+    });
     function janela(now) {
       var a = new Date(now); a.setHours(ini[0], ini[1], 0, 0);
       var b = new Date(now); b.setHours(fimH[0], fimH[1], 0, 0);
@@ -638,19 +660,16 @@
       $("[data-rotulo-status]").textContent = comecou ? "AO VIVO AGORA" : (noAr ? "COMEÇA EM INSTANTES" : "PRÓXIMA TRANSMISSÃO");
       if (noAr) {
         $("[data-linha-status]").textContent = comecou ? "Culto de celebração acontecendo agora" : "A transmissão começa às " + hora(ini);
-        if (!embutido && C.YOUTUBE_CANAL_ID) {
-          var f = document.createElement("iframe");
-          f.src = "https://www.youtube.com/embed/live_stream?channel=" + encodeURIComponent(C.YOUTUBE_CANAL_ID) + "&autoplay=1&mute=1&rel=0";
-          f.title = "Culto ao vivo · Comunidade Graça e Vida";
-          f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
-          f.allowFullscreen = true;
-          player.appendChild(f); capa.hidden = true; embutido = true;
+        if (embutido !== "vivo" && canal) {
+          embutir("https://www.youtube.com/embed/live_stream?channel=" + encodeURIComponent(canal) + "&autoplay=1&mute=1&playsinline=1&rel=0", "Culto ao vivo · Comunidade Graça e Vida", "vivo");
         }
       } else {
         var d = prox(now);
         $("[data-linha-status]").textContent = DIAS[d.getDay()] + ", " + d.getDate() + " " + MESES[d.getMonth()] + " às " + hora(ini) + " · começa em " + falta(d - now, true);
-        $("[data-texto-player]").textContent = "A transmissão começa " + DIAS[d.getDay()].toLowerCase() + " às " + hora(ini);
-        if (embutido) { var fr = $("iframe", player); if (fr) fr.remove(); capa.hidden = false; embutido = false; }
+        $("[data-texto-player]").textContent = canal ? "Toque para assistir ao último culto" : "A transmissão começa " + DIAS[d.getDay()].toLowerCase() + " às " + hora(ini);
+        var sub = $("[data-sub-player]"); if (sub && canal) sub.textContent = "Próxima transmissão: " + DIAS[d.getDay()].toLowerCase() + " às " + hora(ini);
+        // Só fecha o player se ele abriu sozinho na transmissão; o que a pessoa escolheu continua tocando
+        if (embutido === "vivo") { var fr = $("iframe", player); if (fr) fr.remove(); capa.hidden = false; embutido = false; }
       }
     }
     at(); setInterval(at, 30000);
@@ -659,11 +678,20 @@
     apiGet("videos").then(function (j) {
       var v = (j.videos || []).slice(0, 3);
       if (!v.length) return;
-      $("[data-videos]").innerHTML = v.map(function (x) {
-        return '<a class="video" href="https://www.youtube.com/watch?v=' + encodeURIComponent(x.id) + '" rel="noopener">' +
+      var caixa = $("[data-videos]");
+      caixa.innerHTML = v.map(function (x) {
+        return '<a class="video" data-vid="' + esc(x.id) + '" href="https://www.youtube.com/watch?v=' + encodeURIComponent(x.id) + '" rel="noopener">' +
           '<img src="https://i.ytimg.com/vi/' + encodeURIComponent(x.id) + '/hqdefault.jpg" alt="" loading="lazy">' +
           '<span>' + esc(x.titulo) + '</span></a>';
       }).join("");
+      // Toca aqui mesmo, no player do topo
+      caixa.addEventListener("click", function (e) {
+        var a = e.target.closest("[data-vid]"); if (!a) return;
+        var id = idYoutube(a.getAttribute("data-vid")); if (!id) return;
+        e.preventDefault();
+        embutir("https://www.youtube-nocookie.com/embed/" + id + "?autoplay=1&playsinline=1&rel=0", "Mensagem · Comunidade Graça e Vida", "escolha");
+        player.scrollIntoView({ block: "center", behavior: "smooth" });
+      });
     }).catch(function () {});
   }
 
