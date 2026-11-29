@@ -31,8 +31,6 @@ import { Files } from "files-sdk";
 import { neon } from "files-sdk/neon";
 import { createHash, randomBytes } from "node:crypto";
 import { handleAuthProxyRequest } from "@neon/auth/server";
-import Anthropic from "@anthropic-ai/sdk";
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 
 const FUSO = "America/Sao_Paulo";
@@ -569,27 +567,101 @@ const podeDevocionais = async (c: Context, next: () => Promise<void>) => {
   await next();
 };
 
-/* Preenchimento automático: o Felipe cola o texto e o Claude separa os campos, corrige o português
+/* ---------- Motor de IA: OpenRouter e NVIDIA (APIs no formato OpenAI) ----------
+   Alterna entre as chaves configuradas para dividir o uso. Se uma cair, ficar sem créditos ou bater no limite,
+   ela fica em pausa por um tempo e o pedido segue na outra, sem a pessoa perceber. */
+type Provedor = { nome: string; url: string; chave: string; modelo: string; json: boolean; cabecalhos?: Record<string, string> };
+const PROVEDORES: Provedor[] = [
+  {
+    nome: "OpenRouter", url: "https://openrouter.ai/api/v1/chat/completions", chave: process.env.OPENROUTER_API_KEY || "",
+    modelo: process.env.OPENROUTER_MODEL || "anthropic/claude-sonnet-5.5", json: true,
+    cabecalhos: { "HTTP-Referer": "https://www.gracaevida.com", "X-Title": "Graca Diaria" },
+  },
+  {
+    nome: "NVIDIA", url: "https://integrate.api.nvidia.com/v1/chat/completions", chave: process.env.NVIDIA_API_KEY || "",
+    modelo: process.env.NVIDIA_MODEL || "mistralai/mistral-large-4-1t-a52b", json: false,
+  },
+].filter((p) => p.chave);
+const pausas = new Map<string, { ate: number; motivo: string }>();
+let vezIA = 0;
+const MIN = 60_000;
+// Quanto tempo a chave fica de lado, conforme o erro
+function pausar(p: Provedor, status: number, detalhe: string) {
+  const [ms, motivo] =
+    status === 401 || status === 403 ? [6 * 60 * MIN, "chave recusada"]
+    : status === 402 ? [6 * 60 * MIN, "sem créditos"]
+    : status === 429 ? [5 * MIN, "limite de uso"]
+    : status === 0 ? [2 * MIN, "sem resposta"]
+    : status >= 500 ? [2 * MIN, "fora do ar"]
+    : [MIN, "resposta inválida"];
+  pausas.set(p.nome, { ate: Date.now() + ms, motivo });
+  console.error(`IA ${p.nome} em pausa (${motivo}, ${status}): ${detalhe.slice(0, 300)}`);
+}
+// Pega o JSON da resposta, mesmo que venha dentro de ```json ... ``` ou com texto em volta
+function extrairJson(t: string): unknown {
+  const ini = t.indexOf("{"), fim = t.lastIndexOf("}");
+  if (ini < 0 || fim <= ini) throw new Error("sem JSON");
+  return JSON.parse(t.slice(ini, fim + 1));
+}
+async function chamarIA<T>(system: string, usuario: string, schema: z.ZodType<T>): Promise<{ dados: T; provedor: string; modelo: string }> {
+  if (!PROVEDORES.length) throw Object.assign(new Error("ia-sem-chave"), { semChave: true });
+  // Revezamento: cada pedido começa por uma chave diferente; as que estão em pausa vão para o fim da fila
+  const inicio = vezIA++ % PROVEDORES.length;
+  const fila = [...PROVEDORES.slice(inicio), ...PROVEDORES.slice(0, inicio)];
+  const agora = Date.now();
+  fila.sort((a, b) => Number((pausas.get(a.nome)?.ate ?? 0) > agora) - Number((pausas.get(b.nome)?.ate ?? 0) > agora));
+  for (const p of fila) {
+    try {
+      const r = await fetch(p.url, {
+        method: "POST",
+        signal: AbortSignal.timeout(100_000),
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${p.chave}`, ...(p.cabecalhos || {}) },
+        body: JSON.stringify({
+          model: p.modelo,
+          max_tokens: 8000,
+          temperature: 0.4,
+          messages: [{ role: "system", content: system }, { role: "user", content: usuario }],
+          ...(p.json ? { response_format: { type: "json_object" } } : {}),
+        }),
+      });
+      const corpo = await r.text();
+      if (!r.ok) { pausar(p, r.status, corpo); continue; }
+      const j = JSON.parse(corpo) as { choices?: { message?: { content?: string } }[]; error?: { code?: number; message?: string } };
+      const texto = j.choices?.[0]?.message?.content;
+      if (!texto) { pausar(p, Number(j.error?.code) || 500, corpo); continue; }
+      const ok = schema.safeParse(extrairJson(texto));
+      if (!ok.success) { pausar(p, 200, "JSON fora do formato: " + ok.error.message); continue; }
+      pausas.delete(p.nome);
+      return { dados: ok.data, provedor: p.nome, modelo: p.modelo };
+    } catch (e) {
+      pausar(p, 0, String(e));
+    }
+  }
+  throw new Error("ia-falhou");
+}
+
+/* Preenchimento automático: o Felipe cola o texto e a IA separa os campos, corrige o português
    e cria o que faltar (quiz, desafio, pergunta...). Nada é publicado: só volta para o formulário revisar. */
-const ia = process.env.ANTHROPIC_API_KEY ? new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY }) : null;
+const texto = z.preprocess((v) => (v == null ? "" : String(v)), z.string());
+const listaTextos = z.preprocess((v) => (Array.isArray(v) ? v.map(String) : v ? [String(v)] : []), z.array(z.string()));
 const PreenchimentoSchema = z.object({
-  titulo: z.string(),
-  versiculo_ref: z.string(),
-  versiculo: z.string(),
-  reflexao: z.string(),
-  oracao: z.string(),
-  pergunta: z.string(),
-  desafio: z.string(),
-  leituras: z.string(),
-  quiz_pergunta: z.string(),
-  quiz_opcao_a: z.string(),
-  quiz_opcao_b: z.string(),
-  quiz_opcao_c: z.string(),
-  quiz_correta: z.enum(["a", "b", "c"]),
-  quiz_explicacao: z.string(),
-  correcoes: z.array(z.string()),
-  avisos: z.array(z.string()),
-});
+  titulo: texto,
+  versiculo_ref: texto,
+  versiculo: texto,
+  reflexao: texto,
+  oracao: texto,
+  pergunta: texto,
+  desafio: texto,
+  leituras: texto,
+  quiz_pergunta: texto,
+  quiz_opcao_a: texto,
+  quiz_opcao_b: texto,
+  quiz_opcao_c: texto,
+  quiz_correta: z.preprocess((v) => String(v ?? "").trim().toLowerCase().replace(/[^abc]/g, "").slice(0, 1), z.enum(["a", "b", "c"])),
+  quiz_explicacao: texto,
+  correcoes: listaTextos,
+  avisos: listaTextos,
+}).refine((d) => d.titulo.trim() && d.reflexao.trim() && d.versiculo_ref.trim(), "faltou título, referência ou reflexão");
 const PROMPT_PREENCHER = `Você ajuda a equipe da Comunidade Graça e Vida (igreja evangélica em Telêmaco Borba, PR) a publicar a "Graça Diária", um devocional curto de segunda a sexta, lido principalmente no celular por irmãos de todas as idades.
 
 O diácono Felipe manda o texto do devocional como escreveu: às vezes completo, às vezes só um rascunho com título, versículo base e a reflexão. Sua tarefa é transformar esse texto nos campos do formulário.
@@ -604,34 +676,27 @@ Regras:
 - Graça Quiz: uma pergunta sobre a Bíblia ligada ao versículo ou ao tema do dia, com 3 opções curtas (só uma certa, sem pegadinha) e uma explicação de 1 a 2 frases. Use o quiz do Felipe se ele mandar. Varie a posição da resposta certa.
 - "correcoes": liste, em frases curtas e simples, as principais mudanças que você fez no texto do Felipe (ex.: "Corrigi 'concerteza' para 'com certeza'", "Dividi a frase longa do 2º parágrafo"). Se não precisou mudar nada, deixe vazia.
 - "avisos": o que o Felipe precisa conferir antes de agendar (versículo escrito por você, partes que você criou, algo que pareceu teologicamente estranho ou ambíguo no texto). Mencione quais campos você criou.
-- Escreva em português do Brasil. Nada de emojis.`;
+- Escreva em português do Brasil. Nada de emojis.
+
+Responda SOMENTE com um objeto JSON válido (sem texto antes ou depois, sem markdown), com exatamente estas chaves, todas texto, exceto "correcoes" e "avisos", que são listas de textos:
+{"titulo": "", "versiculo_ref": "", "versiculo": "", "reflexao": "", "oracao": "", "pergunta": "", "desafio": "", "leituras": "", "quiz_pergunta": "", "quiz_opcao_a": "", "quiz_opcao_b": "", "quiz_opcao_c": "", "quiz_correta": "a, b ou c", "quiz_explicacao": "", "correcoes": [], "avisos": []}
+Na reflexão e na oração, use \\n\\n entre os parágrafos dentro do texto JSON.`;
 
 app.post("/admin/devocionais/preencher", podeDevocionais, async (c) => {
   const a = quem(c);
-  if (!ia) return c.json({ ok: false, erro: "ia-sem-chave" }, 503);
-  const { texto } = await c.req.json<{ texto?: string }>().catch(() => ({ texto: "" }));
-  const t = txt(texto, 12000);
+  if (!PROVEDORES.length) return c.json({ ok: false, erro: "ia-sem-chave" }, 503);
+  const { texto: bruto } = await c.req.json<{ texto?: string }>().catch(() => ({ texto: "" }));
+  const t = txt(bruto, 12000);
   if (t.length < 40) return c.json({ ok: false, erro: "texto-curto" }, 400);
   // Freio contra uso exagerado: até 30 preenchimentos por pessoa por dia
   const { rows: [uso] } = await pool.query(
     "SELECT count(*)::int AS n FROM atividades WHERE user_id = $1 AND acao = 'usou o preenchimento automático' AND quando > now() - interval '1 day'", [a.id]);
   if (uso.n >= 30) return c.json({ ok: false, erro: "limite-ia" }, 429);
   try {
-    const r = await ia.beta.messages.parse({
-      model: "claude-opus-5-5",
-      max_tokens: 16000,
-      output_config: { effort: "medium", format: betaZodOutputFormat(PreenchimentoSchema) },
-      // Se o modelo principal recusar, a própria API tenta de novo num modelo reserva
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      system: PROMPT_PREENCHER,
-      messages: [{ role: "user", content: "Texto do Felipe:\n\n<texto>\n" + t + "\n</texto>" }],
-    });
-    if (r.stop_reason === "refusal" || !r.parsed_output) return c.json({ ok: false, erro: "ia-falhou" }, 502);
-    await registrar(a, "usou o preenchimento automático", r.parsed_output.titulo || null, { tokens: r.usage.input_tokens + r.usage.output_tokens });
-    return c.json({ ok: true, campos: r.parsed_output });
-  } catch (e) {
-    console.error("preencher:", e instanceof Anthropic.APIError ? `${e.status} ${e.message}` : String(e));
+    const r = await chamarIA(PROMPT_PREENCHER, "Texto do Felipe:\n\n<texto>\n" + t + "\n</texto>", PreenchimentoSchema);
+    await registrar(a, "usou o preenchimento automático", r.dados.titulo || null, { provedor: r.provedor, modelo: r.modelo });
+    return c.json({ ok: true, campos: r.dados, provedor: r.provedor });
+  } catch {
     return c.json({ ok: false, erro: "ia-falhou" }, 502);
   }
 });
