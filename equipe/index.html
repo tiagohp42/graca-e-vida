@@ -133,6 +133,48 @@
   dialog.ficha dd.txt{white-space:pre-wrap}
   dialog.ficha .rodape-ficha{display:flex;gap:8px;flex-wrap:wrap;padding:12px 18px 18px;border-top:1px solid #eee4d2;position:sticky;bottom:0;background:#fff}
   dialog.ficha .rodape-ficha .btn{min-height:44px}
+  /* Pessoas (gestão) */
+  .adm .pes-topo{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+  .adm .pes-topo h2{margin:0}
+  .adm .pes-resumo{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}
+  .adm .pes-resumo button{font:inherit;font-size:13px;border:1px solid var(--borda);background:#fff;border-radius:999px;padding:6px 12px;cursor:pointer;min-height:36px}
+  .adm .pes-resumo button[aria-pressed=true]{background:var(--preto);color:#fff;border-color:var(--preto)}
+  .adm .pes-resumo b{font-variant-numeric:tabular-nums}
+  .adm [data-pes-filtros]{border:0;padding:0;background:none}
+  .adm [data-pes-filtros] input[type=checkbox]{width:20px;height:20px;padding:0}
+  .adm [data-pes-filtros] .check{align-items:center;min-height:44px;font-size:14px}
+  .tag.sit-visitante,dialog.ficha .tag.sit-visitante{background:#e6eef8;color:#1f3e66}
+  .tag.sit-frequentador,dialog.ficha .tag.sit-frequentador{background:#e9f2e4;color:#2f5520}
+  .tag.sit-novo_convertido,dialog.ficha .tag.sit-novo_convertido{background:#fff1c9;color:#6b4a00}
+  .tag.sit-membro,dialog.ficha .tag.sit-membro{background:#dcefd8;color:#1f4d1c}
+  .tag.sit-afastado,dialog.ficha .tag.sit-afastado{background:#fbe3d6;color:#8a3b12}
+  .tag.sit-transferido,.tag.sit-falecido,dialog.ficha .tag.sit-transferido,dialog.ficha .tag.sit-falecido{background:#ececec;color:#4a4a4a}
+  .adm td.zap{white-space:nowrap}
+  .adm .aniv{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+  .adm .aniv li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid #eee4d2;border-radius:10px}
+  .adm .aniv .qd{font-weight:700;color:#865F18;min-width:92px;font-variant-numeric:tabular-nums}
+  .adm .aniv .quem{flex:1 1 180px;min-width:0}
+  .adm .aniv .quem small{display:block;color:var(--texto2)}
+  .adm .aniv .btn{min-height:38px;padding:6px 12px;font-size:13px}
+  dialog.pessoa{width:min(760px,calc(100vw - 24px))}
+  dialog.pessoa form{margin:0}
+  dialog.pessoa .corpo{padding:10px 18px 14px}
+  dialog.pessoa h3{font-size:15px;margin:20px 0 10px;color:var(--ouro-escuro);text-transform:uppercase;letter-spacing:.05em}
+  dialog.pessoa h3:first-child{margin-top:6px}
+  dialog.pessoa input,dialog.pessoa select,dialog.pessoa textarea{font:inherit;font-size:16px;padding:10px 12px;border:1.5px solid var(--borda);border-radius:8px;background:#fff;width:100%;box-sizing:border-box}
+  dialog.pessoa input[type=checkbox]{width:20px;height:20px;padding:0;flex:none}
+  dialog.pessoa .check{font-size:14px;align-items:center}
+  dialog.pessoa .grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+  dialog.pessoa .campo{display:flex;flex-direction:column;gap:6px;min-width:0}
+  dialog.pessoa .largo{grid-column:1/-1}
+  dialog.pessoa .lbl .opc{font-weight:400;color:var(--texto2)}
+  dialog.pessoa .familia-info{font-size:14px;background:#faf5ea;border-radius:10px;padding:10px 12px;margin-top:10px}
+  dialog.pessoa .familia-info ul{margin:6px 0 0;padding-left:18px}
+  dialog.pessoa .familia-info button{font:inherit;color:var(--ouro-escuro);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
+  dialog.pessoa .msg-erro{color:#9b1c1c;margin:0 18px 10px}
+  dialog.pessoa .rodape-ficha .esp{flex:1}
+  dialog.pessoa [hidden]{display:none!important}
+  @media (max-width:720px){ .adm .aniv .qd{min-width:0;width:100%} }
   /* Celular: a tabela vira lista de cartões */
   @media (max-width:720px){
     .adm{padding:24px 12px 56px}
@@ -231,6 +273,33 @@
       </form>
       <div class="tabela" data-tabela></div>
       <nav class="paginacao" data-paginacao aria-label="Páginas" hidden></nav>
+    </section>
+
+    <!-- Pessoas e famílias (gestão: Super e Admin) -->
+    <section class="equipe" data-sec="pessoas" hidden>
+      <div class="cartao">
+        <h2>Aniversariantes dos próximos 7 dias</h2>
+        <div data-aniv><p class="msg">Carregando…</p></div>
+      </div>
+      <div class="cartao">
+        <div class="pes-topo">
+          <h2>Pessoas</h2>
+          <button class="btn btn-preto btn-sm" type="button" data-pes-nova>+ Cadastrar pessoa</button>
+        </div>
+        <div class="pes-resumo" data-pes-resumo></div>
+        <form class="filtros" data-pes-filtros>
+          <div class="campo busca"><label for="pf-q">Buscar</label><input id="pf-q" name="q" type="search" placeholder="Nome, família, bairro ou WhatsApp" maxlength="80"></div>
+          <div class="campo"><label for="pf-s">Situação</label>
+            <select id="pf-s" name="situacao" data-pes-situacoes><option value="">Todas</option></select></div>
+          <div class="campo" style="justify-content:flex-end"><label class="check"><input type="checkbox" name="arquivados" value="1"> Ver arquivados</label></div>
+          <div class="botoes">
+            <button class="btn btn-preto btn-sm" type="submit">Buscar</button>
+            <button class="btn btn-borda btn-sm" type="reset">Limpar</button>
+          </div>
+        </form>
+        <div class="tabela" data-pes-lista></div>
+        <nav class="paginacao" data-pes-pag aria-label="Páginas" hidden></nav>
+      </div>
     </section>
 
     <!-- Eventos -->
@@ -378,6 +447,58 @@
   <div class="topo-ficha"><h2>Detalhes</h2><button class="btn btn-borda btn-sm" type="button" data-ficha-fechar>Fechar</button></div>
   <div class="corpo" data-ficha-corpo></div>
   <div class="rodape-ficha" data-ficha-acoes></div>
+</dialog>
+<!-- Ficha da pessoa (cadastro e edição): abre pelo botão, pela lista ou pelo link /equipe/pessoas/<nº> -->
+<dialog class="ficha pessoa" data-pes-dlg aria-label="Ficha da pessoa">
+  <form data-pes-form novalidate>
+    <div class="topo-ficha"><h2 data-pes-titulo>Cadastrar pessoa</h2><button class="btn btn-borda btn-sm" type="button" data-pes-fechar>Fechar</button></div>
+    <div class="corpo">
+      <input type="hidden" name="id">
+      <p class="msg" data-pes-sub hidden></p>
+      <h3>Dados pessoais</h3>
+      <div class="grade">
+        <div class="campo largo"><label class="lbl" for="pe-nome">Nome completo *</label><input id="pe-nome" name="nome" required maxlength="120" autocomplete="off"></div>
+        <div class="campo"><label class="lbl" for="pe-cc">Como gosta de ser chamado</label><input id="pe-cc" name="como_chamar" maxlength="40"></div>
+        <div class="campo"><label class="lbl" for="pe-sexo">Sexo</label><select id="pe-sexo" name="sexo"><option value="">—</option><option value="F">Feminino</option><option value="M">Masculino</option></select></div>
+        <div class="campo"><label class="lbl" for="pe-nasc">Nascimento</label><input id="pe-nasc" name="nascimento" type="date"></div>
+        <div class="campo"><label class="lbl" for="pe-zap">WhatsApp <span class="opc">(com DDD)</span></label><input id="pe-zap" name="whatsapp" type="tel" inputmode="tel" maxlength="20" placeholder="(42) 99999-9999"></div>
+        <div class="campo"><label class="lbl" for="pe-email">E-mail</label><input id="pe-email" name="email" type="email" maxlength="120"></div>
+        <div class="campo"><label class="lbl" for="pe-ec">Estado civil</label><select id="pe-ec" name="estado_civil"><option value="">—</option><option value="solteiro">Solteiro(a)</option><option value="casado">Casado(a)</option><option value="uniao_estavel">União estável</option><option value="divorciado">Divorciado(a)</option><option value="viuvo">Viúvo(a)</option></select></div>
+        <div class="campo" data-pes-casamento hidden><label class="lbl" for="pe-dc">Data do casamento</label><input id="pe-dc" name="data_casamento" type="date"></div>
+      </div>
+
+      <h3>Família</h3>
+      <div class="grade">
+        <div class="campo"><label class="lbl" for="pe-fam">Família</label><select id="pe-fam" name="familia_id" data-pes-familias></select></div>
+        <div class="campo" data-pes-papel hidden><label class="lbl" for="pe-papel">Papel na família</label><select id="pe-papel" name="papel_familia"><option value="responsavel">Responsável</option><option value="conjuge">Cônjuge</option><option value="filho">Filho(a)</option><option value="outro">Outro</option></select></div>
+      </div>
+      <div class="grade" data-pes-nova-fam hidden style="margin-top:12px">
+        <div class="campo"><label class="lbl" for="pe-fn">Nome da família *</label><input id="pe-fn" name="fam_nome" maxlength="100" placeholder="Família Souza"></div>
+        <div class="campo"><label class="lbl" for="pe-fb">Bairro</label><input id="pe-fb" name="fam_bairro" maxlength="80"></div>
+        <div class="campo largo"><label class="lbl" for="pe-fe">Endereço</label><input id="pe-fe" name="fam_endereco" maxlength="200" placeholder="Rua, número"></div>
+      </div>
+      <div class="familia-info" data-pes-fam-info hidden></div>
+
+      <h3>Caminhada na igreja</h3>
+      <div class="grade">
+        <div class="campo"><label class="lbl" for="pe-sit">Situação *</label><select id="pe-sit" name="situacao" data-pes-situacoes></select></div>
+        <div class="campo"><label class="lbl" for="pe-ori">Como chegou</label><input id="pe-ori" name="origem" maxlength="80" list="pes-origens" placeholder="Convite, célula, redes…"><datalist id="pes-origens"><option value="Convite de amigo"><option value="Família"><option value="Célula"><option value="Instagram"><option value="YouTube"><option value="Evento"><option value="Formulário do site"><option value="Passou na frente"></datalist></div>
+        <div class="campo"><label class="lbl" for="pe-pv">Primeira visita</label><input id="pe-pv" name="primeira_visita" type="date"></div>
+        <div class="campo"><label class="lbl" for="pe-conv">Conversão</label><input id="pe-conv" name="data_conversao" type="date"></div>
+        <div class="campo"><label class="lbl" for="pe-bat">Batismo</label><input id="pe-bat" name="data_batismo" type="date"></div>
+        <div class="campo"><label class="lbl" for="pe-mem">Membro desde</label><input id="pe-mem" name="membro_desde" type="date"></div>
+        <div class="campo largo"><label class="lbl" for="pe-obs">Observações <span class="opc">(só informação prática; nada de saúde, finanças ou aconselhamento)</span></label><textarea id="pe-obs" name="observacoes" maxlength="1000" rows="3"></textarea></div>
+        <div class="campo largo"><label class="check"><input type="checkbox" name="consentimento"> A pessoa autorizou a igreja a guardar estes dados e entrar em contato (LGPD)</label></div>
+      </div>
+    </div>
+    <p class="msg-erro" data-pes-erro hidden></p>
+    <div class="rodape-ficha">
+      <button class="btn btn-preto btn-sm" type="submit">Salvar</button>
+      <a class="btn btn-borda btn-sm" data-pes-zap target="_blank" rel="noopener" hidden>WhatsApp</a>
+      <span class="esp"></span>
+      <button class="btn btn-borda btn-sm perigo" type="button" data-pes-arquivar hidden>Arquivar</button>
+    </div>
+  </form>
 </dialog>
 <script src="/js/config.js"></script>
 <script type="module" src="/js/admin.js"></script>

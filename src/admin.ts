@@ -26,7 +26,7 @@ const auth = createAuthClient(AUTH_URL) as VanillaBetterAuthClient & {
 };
 const authAdmin = (auth as unknown as { admin: AuthAdmin }).admin;
 
-type Perm = { tabelas: string[]; mural: boolean; eventos: boolean; exportar: boolean; usuarios: boolean; devocionais: boolean };
+type Perm = { tabelas: string[]; mural: boolean; eventos: boolean; exportar: boolean; usuarios: boolean; devocionais: boolean; pessoas?: boolean };
 type Eu = { id: string; email: string; super: boolean; dono: boolean; nivel: string; perm: Perm };
 type Linha = Record<string, unknown>;
 
@@ -35,13 +35,13 @@ const NIVEL: Record<string, string> = {
   tesouraria: "Tesouraria", lider: "Líder de célula", midia: "Mídia", conteudo: "Conteúdo (Graça Diária)",
 };
 const ABAS: Record<string, string> = {
-  oracao: "Pedidos de oração", visitantes: "Visitantes", inscricoes: "Inscrições",
+  oracao: "Pedidos de oração", visitantes: "Visitantes", inscricoes: "Inscrições", pessoas: "Pessoas",
   devocionais: "Graça Diária", eventos: "Eventos", avisos: "Recados da igreja", equipe: "Usuários", historico: "Histórico",
 };
 
 /* ---------- endereços: /equipe/<aba>/<id> (links diretos para notificações e app) ---------- */
 const BASE = "/equipe/";
-const SLUG: Record<string, string> = { oracao: "pedidos", visitantes: "visitantes", inscricoes: "inscricoes", eventos: "eventos", avisos: "avisos", devocionais: "graca-diaria", equipe: "usuarios", historico: "historico" };
+const SLUG: Record<string, string> = { oracao: "pedidos", visitantes: "visitantes", inscricoes: "inscricoes", pessoas: "pessoas", eventos: "eventos", avisos: "avisos", devocionais: "graca-diaria", equipe: "usuarios", historico: "historico" };
 const DO_SLUG: Record<string, string> = Object.fromEntries(Object.entries(SLUG).map(([k, v]) => [v, k]));
 function lerRota(): { aba?: string; id?: string } {
   const m = location.pathname.match(/\/equipe\/([a-z-]+)(?:\/(\d+))?/);
@@ -184,7 +184,7 @@ async function naConta(p: Res) {
 /* ---------- abas ---------- */
 function abasPermitidas(): string[] {
   const p = eu!.perm;
-  return [...p.tabelas, ...(p.devocionais ? ["devocionais"] : []), ...(p.eventos ? ["eventos", "avisos"] : []), ...(p.usuarios ? ["equipe"] : []), "historico"];
+  return [...p.tabelas, ...(p.pessoas ? ["pessoas"] : []), ...(p.devocionais ? ["devocionais"] : []), ...(p.eventos ? ["eventos", "avisos"] : []), ...(p.usuarios ? ["equipe"] : []), "historico"];
 }
 function montarAbas() {
   const lista = abasPermitidas();
@@ -211,6 +211,7 @@ function abrir(nova: string, id?: string, trocarUrl = false) {
     if (id) abrirFicha(id);
     return;
   }
+  if (aba === "pessoas") { if (mudou) { formPes.reset(); pagPes = 1; } carregarPessoas(); carregarAniversariantes(); if (id) abrirPessoa(id); return; }
   if (aba === "devocionais") { formDev.hidden = true; return carregarDevocionais(); }
   if (aba === "eventos") return carregarEventos();
   if (aba === "avisos") return carregarAvisos();
@@ -227,6 +228,7 @@ window.addEventListener("popstate", () => {
   const r = lerRota();
   if (r.aba && abasPermitidas().includes(r.aba)) {
     if (r.aba === aba && COLUNAS[aba]) { if (r.id) abrirFicha(r.id); else if (ficha.open) ficha.close(); }
+    else if (r.aba === aba && aba === "pessoas") { if (r.id) abrirPessoa(r.id); else if (dlgPes.open) dlgPes.close(); }
     else abrir(r.aba, r.id, true);
   }
 });
@@ -334,6 +336,7 @@ async function abrirFicha(id: string) {
       }).join("") + "</dl>";
     const acoes: string[] = [];
     if (aba === "oracao" && eu!.perm.mural && l.visibilidade !== "Privado") acoes.push(botaoMural(l).replace("btn-borda", "btn-preto"));
+    if (aba === "visitantes" && eu!.perm.pessoas) acoes.push('<button class="btn btn-preto btn-sm" type="button" data-para-pessoas="' + esc(l.id) + '">Levar para Pessoas</button>');
     if (eu!.super || eu!.nivel === "admin") acoes.push('<button class="btn btn-borda btn-sm perigo" type="button" data-excluir="' + esc(l.id) + '">Excluir</button>');
     $("[data-ficha-acoes]", ficha).innerHTML = acoes.join("");
   } catch (e) {
@@ -350,6 +353,17 @@ ficha.addEventListener("click", async (e) => {
   if (alvo === ficha || alvo.closest("[data-ficha-fechar]")) return fecharFicha();
   const ap = alvo.closest<HTMLButtonElement>("[data-aprovar]");
   if (ap && await mudarMural(ap.dataset.aprovar!, ap.dataset.v === "1")) { await abrirFicha(ap.dataset.aprovar!); carregarTabela(); }
+  const pp = alvo.closest<HTMLButtonElement>("[data-para-pessoas]");
+  if (pp) {
+    pp.disabled = true;
+    try {
+      const j = await api("/admin/pessoas/do-visitante/" + pp.dataset.paraPessoas, { method: "POST" });
+      fecharFicha();
+      abrir("pessoas", j.id);
+      status.textContent = j.existia ? "Esta pessoa já estava em Pessoas." : "Cadastro criado em Pessoas. Complete a ficha.";
+    } catch { pp.disabled = false; alert("Não conseguimos levar para Pessoas agora. Tente de novo."); }
+    return;
+  }
   const ex = alvo.closest<HTMLButtonElement>("[data-excluir]");
   if (ex && confirm("Excluir este registro de vez? Não dá para desfazer.")) {
     try {
@@ -744,6 +758,264 @@ $("[data-lista-eventos]").addEventListener("click", async (e) => {
     await api("/admin/eventos/" + ex.dataset.evExcluir + "/excluir", { method: "POST" }).catch(() => { status.textContent = "Não conseguimos excluir agora."; });
     await carregarEventos();
   }
+});
+
+/* ---------- Pessoas e famílias (gestão) ---------- */
+const SITUACAO: Record<string, string> = {
+  visitante: "Visitante", frequentador: "Frequentador", novo_convertido: "Novo convertido", membro: "Membro",
+  afastado: "Afastado", transferido: "Transferido", falecido: "Falecido",
+};
+const PAPEL: Record<string, string> = { responsavel: "Responsável", conjuge: "Cônjuge", filho: "Filho(a)", outro: "Outro" };
+const formPes = $<HTMLFormElement>("[data-pes-filtros]");
+const listaPes = $("[data-pes-lista]");
+const pagPesNav = $("[data-pes-pag]");
+const dlgPes = $<HTMLDialogElement>("[data-pes-dlg]");
+const fPes = $<HTMLFormElement>("[data-pes-form]");
+const selFamilia = $<HTMLSelectElement>("[data-pes-familias]");
+let pagPes = 1;
+let familias: { id: string; nome: string; bairro: string | null; endereco: string | null; membros: number }[] = [];
+const tagSit = (s: unknown) => '<span class="tag sit-' + esc(s) + '">' + esc(SITUACAO[String(s)] || s) + "</span>";
+const zapFormatado = (n: unknown) => {
+  const d = String(n ?? "").replace(/^55/, "");
+  return d.length >= 10 ? "(" + d.slice(0, 2) + ") " + d.slice(2, -4) + "-" + d.slice(-4) : String(n ?? "");
+};
+const linkZap = (n: unknown, texto = "") => "https://wa.me/" + String(n ?? "").replace(/\D/g, "") + (texto ? "?text=" + encodeURIComponent(texto) : "");
+document.querySelectorAll<HTMLSelectElement>("[data-pes-situacoes]").forEach((sel) => {
+  sel.insertAdjacentHTML("beforeend", Object.entries(SITUACAO).map(([v, t]) => '<option value="' + v + '">' + t + "</option>").join(""));
+});
+
+async function carregarPessoas() {
+  const fd = new FormData(formPes);
+  const qs = new URLSearchParams();
+  for (const [k, v] of fd.entries()) if (String(v).trim()) qs.set(k, String(v).trim());
+  qs.set("pagina", String(pagPes));
+  listaPes.innerHTML = '<p class="msg" style="padding:14px">Carregando…</p>';
+  try {
+    const j = await api("/admin/pessoas?" + qs);
+    const filtrando = [...qs.keys()].some((k) => k !== "pagina");
+    const total = (j.resumo as { situacao: string; total: number }[]).reduce((s, r) => s + r.total, 0);
+    const sit = String(fd.get("situacao") || "");
+    $("[data-pes-resumo]").innerHTML = total === 0 ? "" :
+      '<button type="button" data-sit="" aria-pressed="' + (sit === "") + '">Todas <b>' + total + "</b></button>" +
+      Object.keys(SITUACAO).map((k) => { const r = (j.resumo as { situacao: string; total: number }[]).find((x) => x.situacao === k);
+        return r ? '<button type="button" data-sit="' + k + '" aria-pressed="' + (sit === k) + '">' + SITUACAO[k] + " <b>" + r.total + "</b></button>" : ""; }).join("");
+    const linhas: Linha[] = j.linhas;
+    listaPes.innerHTML = linhas.length === 0
+      ? vazio(filtrando ? "Ninguém encontrado com essa busca." : "Ainda não há pessoas cadastradas. Toque em “Cadastrar pessoa” ou leve alguém da aba Visitantes.")
+      : '<table class="cartoes"><thead><tr><th>Nome</th><th>Situação</th><th>Idade</th><th>Família</th><th>Bairro</th><th>WhatsApp</th></tr></thead><tbody>' +
+        linhas.map((l) => '<tr data-pes-abrir="' + esc(l.id) + '" tabindex="0">' +
+          '<td data-rotulo="Nome"><b>' + esc(l.nome) + "</b>" + (l.como_chamar ? " <small>(" + esc(l.como_chamar) + ")</small>" : "") + "</td>" +
+          '<td data-rotulo="Situação">' + tagSit(l.situacao) + "</td>" +
+          '<td data-rotulo="Idade">' + (l.idade == null ? "—" : esc(l.idade)) + "</td>" +
+          '<td data-rotulo="Família">' + (l.familia ? esc(l.familia) + (l.papel_familia ? " <small>· " + esc(PAPEL[String(l.papel_familia)] || "") + "</small>" : "") : "—") + "</td>" +
+          '<td data-rotulo="Bairro">' + (l.bairro ? esc(l.bairro) : "—") + "</td>" +
+          '<td data-rotulo="WhatsApp" class="zap">' + (l.whatsapp ? esc(zapFormatado(l.whatsapp)) : "—") + "</td></tr>").join("") + "</tbody></table>";
+    status.textContent = j.total + (j.total === 1 ? " pessoa" : " pessoas") + (filtrando ? " com essa busca" : "");
+    pagPesNav.hidden = j.paginas <= 1;
+    pagPesNav.innerHTML = '<button class="btn btn-borda btn-sm" type="button" data-pag="' + (pagPes - 1) + '"' + (pagPes <= 1 ? " disabled" : "") + ">‹ Anterior</button>" +
+      "<span>Página " + j.pagina + " de " + j.paginas + "</span>" +
+      '<button class="btn btn-borda btn-sm" type="button" data-pag="' + (pagPes + 1) + '"' + (pagPes >= j.paginas ? " disabled" : "") + ">Próxima ›</button>";
+  } catch (e) {
+    pagPesNav.hidden = true;
+    listaPes.innerHTML = '<div class="aviso-erro">' + ((e as { status?: number }).status === 403 ? "Você não tem acesso a esta aba."
+      : 'Não conseguimos carregar agora. <button class="btn btn-borda btn-sm" type="button" data-pes-recarregar>Tentar de novo</button>') + "</div>";
+  }
+}
+
+const NOME_DIA = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", weekday: "short", day: "2-digit", month: "2-digit" });
+async function carregarAniversariantes() {
+  const caixa = $("[data-aniv]");
+  try {
+    const j = await api("/admin/pessoas/aniversariantes?dias=7");
+    const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+    const amanha = new Date(Date.parse(hoje + "T12:00:00Z") + 864e5).toISOString().slice(0, 10);
+    const linhas = j.linhas as { id: string; nome: string; como_chamar: string | null; whatsapp: string | null; tipo: string; dia: string; anos: number }[];
+    if (!linhas.length) { caixa.innerHTML = '<p class="msg">Ninguém faz aniversário nos próximos 7 dias.</p>'; return; }
+    caixa.innerHTML = '<ul class="aniv">' + linhas.map((a) => {
+      const nome = a.como_chamar || a.nome.split(" ")[0];
+      const qd = a.dia === hoje ? "Hoje" : a.dia === amanha ? "Amanhã" : NOME_DIA.format(new Date(a.dia + "T12:00:00Z")).replace(".", "");
+      const oque = a.tipo === "nascimento" ? "faz " + a.anos + (a.anos === 1 ? " ano" : " anos")
+        : a.tipo === "casamento" ? a.anos + (a.anos === 1 ? " ano" : " anos") + " de casamento"
+        : a.anos + (a.anos === 1 ? " ano" : " anos") + " de batismo";
+      const msg = a.tipo === "nascimento"
+        ? "Feliz aniversário, " + nome + "! 🎉 Que Deus te abençoe muito neste novo ano de vida. Com carinho, Comunidade Graça e Vida."
+        : a.tipo === "casamento"
+          ? "Feliz aniversário de casamento, " + nome + "! 💛 Que Deus continue abençoando a família de vocês. Com carinho, Comunidade Graça e Vida."
+          : "Parabéns, " + nome + "! Hoje faz " + a.anos + (a.anos === 1 ? " ano" : " anos") + " do seu batismo. Que alegria caminhar com você! Comunidade Graça e Vida.";
+      return '<li><span class="qd">' + esc(qd) + '</span><span class="quem"><b>' + esc(a.nome) + "</b><small>" + esc(oque) + "</small></span>" +
+        (a.whatsapp ? '<a class="btn btn-ouro btn-sm" href="' + esc(linkZap(a.whatsapp, msg)) + '" target="_blank" rel="noopener">Mandar mensagem</a>' : "") +
+        '<button class="btn btn-borda btn-sm" type="button" data-pes-abrir="' + esc(a.id) + '">Ver ficha</button></li>';
+    }).join("") + "</ul>";
+  } catch { caixa.innerHTML = '<p class="msg">Não conseguimos carregar os aniversariantes agora.</p>'; }
+}
+
+async function carregarFamilias() {
+  familias = (await api("/admin/familias")).familias;
+}
+function montarFamilias(sel: string) {
+  selFamilia.innerHTML = '<option value="">Sem família cadastrada</option><option value="nova">+ Nova família</option>' +
+    familias.map((f) => '<option value="' + esc(f.id) + '">' + esc(f.nome) + (f.bairro ? " · " + esc(f.bairro) : "") + " (" + f.membros + ")</option>").join("");
+  selFamilia.value = sel;
+}
+function atualizarFamilia(membros?: Linha[]) {
+  const v = selFamilia.value;
+  $("[data-pes-nova-fam]", dlgPes).hidden = v !== "nova";
+  $("[data-pes-papel]", dlgPes).hidden = v === "";
+  const info = $("[data-pes-fam-info]", dlgPes);
+  const f = familias.find((x) => x.id === v);
+  info.hidden = !f;
+  if (f) {
+    info.innerHTML = "<b>" + esc(f.nome) + "</b>" + (f.endereco || f.bairro ? "<br>" + esc([f.endereco, f.bairro].filter(Boolean).join(" · ")) : "<br><small>Sem endereço cadastrado.</small>") +
+      (membros && membros.length ? "<ul>" + membros.map((m) => '<li><button type="button" data-pes-abrir="' + esc(m.id) + '">' + esc(m.nome) + "</button> · " +
+        esc(PAPEL[String(m.papel_familia)] || "—") + (m.idade != null ? ", " + esc(m.idade) + " anos" : "") + " · " + esc(SITUACAO[String(m.situacao)] || "") + "</li>").join("") + "</ul>" : "");
+  }
+}
+function atualizarCasamento() {
+  const ec = (fPes.elements.namedItem("estado_civil") as HTMLSelectElement).value;
+  $("[data-pes-casamento]", dlgPes).hidden = !ec || ec === "solteiro";
+}
+selFamilia.addEventListener("change", () => {
+  atualizarFamilia();
+  if (selFamilia.value === "nova") {
+    const sobrenome = (fPes.elements.namedItem("nome") as HTMLInputElement).value.trim().split(/\s+/).slice(-1)[0];
+    const fn = fPes.elements.namedItem("fam_nome") as HTMLInputElement;
+    if (!fn.value && sobrenome) fn.value = "Família " + sobrenome;
+    (fPes.elements.namedItem("papel_familia") as HTMLSelectElement).value = "responsavel";
+  }
+});
+(fPes.elements.namedItem("estado_civil") as HTMLSelectElement).addEventListener("change", atualizarCasamento);
+
+let pesAtual: Linha | null = null;
+async function abrirPessoa(id?: string) {
+  const erroP = $("[data-pes-erro]", dlgPes);
+  erroP.hidden = true;
+  fPes.reset();
+  pesAtual = null;
+  $("[data-pes-titulo]", dlgPes).textContent = id ? "Carregando…" : "Cadastrar pessoa";
+  $("[data-pes-sub]", dlgPes).hidden = true;
+  $("[data-pes-zap]", dlgPes).hidden = true;
+  $("[data-pes-arquivar]", dlgPes).hidden = true;
+  (fPes.elements.namedItem("id") as HTMLInputElement).value = "";
+  (fPes.elements.namedItem("situacao") as HTMLSelectElement).value = "visitante";
+  if (!dlgPes.open) dlgPes.showModal();
+  try {
+    const [j] = await Promise.all([id ? api("/admin/pessoas/" + id) : Promise.resolve(null), carregarFamilias()]);
+    if (!j) {
+      marcarRota("pessoas");
+      montarFamilias(""); atualizarFamilia(); atualizarCasamento();
+      (fPes.elements.namedItem("nome") as HTMLInputElement).focus();
+      return;
+    }
+    marcarRota("pessoas", id);
+    const p = j.pessoa as Linha;
+    pesAtual = p;
+    for (const el of Array.from(fPes.elements) as HTMLInputElement[]) {
+      if (!el.name || !(el.name in p) || el.name === "familia_id") continue;
+      if (el.type === "checkbox") el.checked = p[el.name] === true;
+      else el.value = p[el.name] == null ? "" : el.name === "whatsapp" ? zapFormatado(p[el.name]) : String(p[el.name]);
+    }
+    montarFamilias(String(p.familia_id || ""));
+    if (p.papel_familia) (fPes.elements.namedItem("papel_familia") as HTMLSelectElement).value = String(p.papel_familia);
+    atualizarFamilia(j.membros); atualizarCasamento();
+    $("[data-pes-titulo]", dlgPes).textContent = String(p.nome);
+    const sub = $("[data-pes-sub]", dlgPes);
+    sub.hidden = false;
+    sub.innerHTML = "Nº " + esc(p.id) + " · " + tagSit(p.situacao) + (p.idade != null ? " · " + esc(p.idade) + " anos" : "") +
+      (p.arquivado_em ? ' · <span class="tag bloq">Arquivado</span>' : "") + "<br><small>Cadastrado por " + esc(p.criado_por) + " em " + quando(p.criado_em) +
+      (p.visitante_id ? " · veio do formulário de visitante nº " + esc(p.visitante_id) : "") + "</small>";
+    const zap = $<HTMLAnchorElement>("[data-pes-zap]", dlgPes);
+    if (p.whatsapp) { zap.hidden = false; zap.href = linkZap(p.whatsapp); }
+    const arq = $<HTMLButtonElement>("[data-pes-arquivar]", dlgPes);
+    arq.hidden = false;
+    arq.textContent = p.arquivado_em ? "Reativar" : "Arquivar";
+  } catch (e) {
+    $("[data-pes-titulo]", dlgPes).textContent = "Ficha da pessoa";
+    erroP.hidden = false;
+    erroP.textContent = (e as { status?: number }).status === 404 ? "Esta pessoa não existe ou você não tem acesso a ela." : "Não conseguimos abrir agora. Confira sua internet e tente de novo.";
+  }
+}
+
+const ERROS_PES: Record<string, string> = {
+  "faltam-dados": "Escreva o nome completo.",
+  "familia-sem-nome": "Dê um nome para a nova família.",
+  "familia-nao-encontrada": "Essa família não existe mais. Escolha outra.",
+  "data-no-futuro": "Tem uma data no futuro. Confira as datas.",
+};
+async function salvarPessoa(confirmarDuplicado = false) {
+  const erroP = $("[data-pes-erro]", dlgPes);
+  erroP.hidden = true;
+  const fd = new FormData(fPes);
+  const g = (k: string) => String(fd.get(k) || "").trim();
+  if (g("nome").length < 2) { erroP.hidden = false; erroP.textContent = ERROS_PES["faltam-dados"]; return; }
+  const fam = g("familia_id");
+  const corpo: Record<string, unknown> = {
+    id: g("id") || undefined, nome: g("nome"), como_chamar: g("como_chamar"), sexo: g("sexo"), nascimento: g("nascimento"),
+    whatsapp: g("whatsapp"), email: g("email"), estado_civil: g("estado_civil"), data_casamento: g("data_casamento"),
+    familia_id: fam && fam !== "nova" ? fam : null, papel_familia: fam ? g("papel_familia") : null,
+    nova_familia: fam === "nova" ? { nome: g("fam_nome"), endereco: g("fam_endereco"), bairro: g("fam_bairro") } : null,
+    situacao: g("situacao"), origem: g("origem"), primeira_visita: g("primeira_visita"), data_conversao: g("data_conversao"),
+    data_batismo: g("data_batismo"), membro_desde: g("membro_desde"), observacoes: g("observacoes"),
+    consentimento: fd.get("consentimento") === "on", confirmar_duplicado: confirmarDuplicado,
+  };
+  const botao = fPes.querySelector<HTMLButtonElement>("[type=submit]")!;
+  botao.disabled = true;
+  try {
+    const r = await fetch(API + "/admin/pessoas", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + await jwt() }, body: JSON.stringify(corpo) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 409 && j.erro === "possivel-duplicado") {
+      const nomes = (j.parecidos as { id: string; nome: string }[]).map((x) => "• " + x.nome + " (nº " + x.id + ")").join("\n");
+      if (confirm("Já existe alguém parecido:\n" + nomes + "\n\nToque em OK para cadastrar mesmo assim, ou em Cancelar para abrir a ficha que já existe.")) return salvarPessoa(true);
+      return abrirPessoa(j.parecidos[0].id);
+    }
+    if (!r.ok || j.ok === false) { erroP.hidden = false; erroP.textContent = ERROS_PES[j.erro] || "Não conseguimos salvar agora. Tente de novo."; return; }
+    status.textContent = corpo.id ? "Ficha atualizada." : "Pessoa cadastrada.";
+    dlgPes.close();
+    carregarPessoas(); carregarAniversariantes();
+  } catch { erroP.hidden = false; erroP.textContent = "Não conseguimos salvar agora. Confira sua internet e tente de novo."; }
+  finally { botao.disabled = false; }
+}
+fPes.addEventListener("submit", (e) => { e.preventDefault(); salvarPessoa(); });
+
+dlgPes.addEventListener("close", () => { if (aba === "pessoas") marcarRota("pessoas"); });
+dlgPes.addEventListener("click", async (e) => {
+  const alvo = e.target as HTMLElement;
+  if (alvo === dlgPes || alvo.closest("[data-pes-fechar]")) return dlgPes.close();
+  const outro = alvo.closest<HTMLElement>("[data-pes-abrir]");
+  if (outro) return abrirPessoa(outro.dataset.pesAbrir!);
+  if (alvo.closest("[data-pes-arquivar]") && pesAtual) {
+    const arquivar = !pesAtual.arquivado_em;
+    if (!confirm(arquivar ? "Arquivar esta pessoa? Ela sai da lista e dos aniversariantes, mas nada é apagado. Dá para reativar depois." : "Reativar esta pessoa?")) return;
+    try {
+      await api("/admin/pessoas/" + pesAtual.id + "/arquivar", { method: "POST", body: JSON.stringify({ arquivar }) });
+      dlgPes.close(); status.textContent = arquivar ? "Pessoa arquivada." : "Pessoa reativada.";
+      carregarPessoas(); carregarAniversariantes();
+    } catch { alert("Não conseguimos salvar agora. Tente de novo."); }
+  }
+});
+
+$("[data-pes-nova]").addEventListener("click", () => abrirPessoa());
+formPes.addEventListener("submit", (e) => { e.preventDefault(); pagPes = 1; carregarPessoas(); });
+formPes.addEventListener("reset", () => { setTimeout(() => { pagPes = 1; carregarPessoas(); }, 0); });
+formPes.addEventListener("change", (e) => { if ((e.target as HTMLElement).matches("select,[type=checkbox]")) { pagPes = 1; carregarPessoas(); } });
+$("[data-pes-resumo]").addEventListener("click", (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-sit]");
+  if (!b) return;
+  (formPes.elements.namedItem("situacao") as HTMLSelectElement).value = b.dataset.sit!;
+  pagPes = 1; carregarPessoas();
+});
+pagPesNav.addEventListener("click", (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-pag]");
+  if (b && !b.disabled) { pagPes = +b.dataset.pag!; carregarPessoas(); listaPes.scrollIntoView({ behavior: "smooth", block: "start" }); }
+});
+$('[data-sec="pessoas"]').addEventListener("click", (e) => {
+  const alvo = e.target as HTMLElement;
+  if (alvo.closest("[data-pes-recarregar]")) return carregarPessoas();
+  const tr = alvo.closest<HTMLElement>("[data-pes-abrir]");
+  if (tr && !alvo.closest("a")) abrirPessoa(tr.dataset.pesAbrir!);
+});
+listaPes.addEventListener("keydown", (e) => {
+  const tr = (e.target as HTMLElement).closest<HTMLElement>("[data-pes-abrir]");
+  if (tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); abrirPessoa(tr.dataset.pesAbrir!); }
 });
 
 /* ---------- avisos do site (faixa na página inicial) ---------- */

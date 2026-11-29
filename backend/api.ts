@@ -20,6 +20,8 @@
  *   GET  /admin/:tabela            visitantes | inscricoes | oracao
  *   POST /admin/oracao/:id         { aprovado?: boolean, visibilidade?: "Mural" | "Privado" }
  *   POST /admin/exportar/:tabela   gera CSV no Object Storage e devolve link temporário
+ *   Gestão (perm.pessoas): GET /admin/pessoas, /admin/pessoas/aniversariantes, /admin/pessoas/:id, /admin/familias
+ *        POST /admin/pessoas, /admin/pessoas/:id/arquivar, /admin/pessoas/do-visitante/:id, /admin/familias
  */
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
@@ -163,18 +165,19 @@ type Permissoes = {
   exportar: boolean;      // exportar CSV das tabelas que vê
   usuarios: boolean;      // gerenciar a equipe (só super)
   devocionais: boolean;   // escrever e agendar a Graça Diária
+  pessoas: boolean;       // cadastro de pessoas e famílias (gestão)
 };
 type Admin = Usuario & { super: boolean; dono: boolean; nivel: Nivel; perm: Permissoes };
 
 const NIVEIS: Record<Nivel, Permissoes> = {
-  super: { tabelas: ["oracao", "visitantes", "inscricoes"], mural: true, eventos: true, exportar: true, usuarios: true, devocionais: true },
-  admin: { tabelas: ["oracao", "visitantes", "inscricoes"], mural: true, eventos: true, exportar: true, usuarios: false, devocionais: true },
-  editor: { tabelas: ["oracao"], mural: true, eventos: true, exportar: false, usuarios: false, devocionais: false },
-  tesouraria: { tabelas: ["inscricoes"], mural: false, eventos: false, exportar: true, usuarios: false, devocionais: false },
-  lider: { tabelas: ["visitantes"], mural: false, eventos: false, exportar: false, usuarios: false, devocionais: false },
-  midia: { tabelas: [], mural: false, eventos: true, exportar: false, usuarios: false, devocionais: false },
+  super: { tabelas: ["oracao", "visitantes", "inscricoes"], mural: true, eventos: true, exportar: true, usuarios: true, devocionais: true, pessoas: true },
+  admin: { tabelas: ["oracao", "visitantes", "inscricoes"], mural: true, eventos: true, exportar: true, usuarios: false, devocionais: true, pessoas: true },
+  editor: { tabelas: ["oracao"], mural: true, eventos: true, exportar: false, usuarios: false, devocionais: false, pessoas: false },
+  tesouraria: { tabelas: ["inscricoes"], mural: false, eventos: false, exportar: true, usuarios: false, devocionais: false, pessoas: false },
+  lider: { tabelas: ["visitantes"], mural: false, eventos: false, exportar: false, usuarios: false, devocionais: false, pessoas: false },
+  midia: { tabelas: [], mural: false, eventos: true, exportar: false, usuarios: false, devocionais: false, pessoas: false },
   // Graça Diária (Felipe): só escreve e agenda os devocionais
-  conteudo: { tabelas: [], mural: false, eventos: false, exportar: false, usuarios: false, devocionais: true },
+  conteudo: { tabelas: [], mural: false, eventos: false, exportar: false, usuarios: false, devocionais: true, pessoas: false },
 };
 const NOMES_NIVEL = Object.keys(NIVEIS) as Nivel[];
 
@@ -1061,6 +1064,235 @@ app.post("/admin/eventos/:id/excluir", podeEventos, async (c) => {
   if (rows[0].arte_chave) await artes.delete(rows[0].arte_chave).catch(() => {});
   await registrar(quem(c), "excluiu evento", rows[0].titulo, { evento: id });
   return c.json({ ok: true });
+});
+
+/* ---------- gestão: pessoas e famílias (Super e Admin) ----------
+   Cada pessoa aparece uma vez só. Nada é apagado: a pessoa é arquivada. */
+const podePessoas = async (c: Context, next: () => Promise<void>) => {
+  if (!quem(c).perm.pessoas) return c.json({ ok: false, erro: "sem-permissao" }, 403);
+  await next();
+};
+const SITUACOES = ["visitante", "frequentador", "novo_convertido", "membro", "afastado", "transferido", "falecido"];
+const ESTADOS_CIVIS = ["solteiro", "casado", "uniao_estavel", "divorciado", "viuvo"];
+const PAPEIS = ["responsavel", "conjuge", "filho", "outro"];
+const umDe = (v: unknown, lista: string[]) => (lista.includes(String(v ?? "")) ? String(v) : null);
+const soId = (v: unknown) => (/^\d{1,15}$/.test(String(v ?? "")) ? String(v) : null);
+// WhatsApp só com números; com DDD e sem o 55 ganha o 55
+function zap(v: unknown): string | null {
+  const n = String(v ?? "").replace(/\D/g, "");
+  if (n.length === 10 || n.length === 11) return "55" + n;
+  return n.length >= 12 && n.length <= 13 ? n : null;
+}
+const emailOk = (v: unknown) => { const e = txt(v, 120).toLowerCase(); return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : null; };
+const IDADE = "CASE WHEN p.nascimento IS NULL THEN NULL ELSE date_part('year', age((now() AT TIME ZONE 'America/Sao_Paulo')::date, p.nascimento))::int END";
+const DATAS_PESSOA = ["nascimento", "data_casamento", "primeira_visita", "data_conversao", "data_batismo", "membro_desde"];
+const SQL_PESSOA = `SELECT p.id::text, p.nome, p.como_chamar, p.sexo, p.whatsapp, p.email, p.estado_civil, p.papel_familia, p.situacao,
+  p.origem, p.consentimento, p.consentimento_em, p.observacoes, p.arquivado_em, p.criado_por, p.criado_em, p.atualizado_em,
+  p.familia_id::text, p.visitante_id::text, ${IDADE} AS idade,
+  ${DATAS_PESSOA.map((k) => `to_char(p.${k}, 'YYYY-MM-DD') AS ${k}`).join(", ")}
+  FROM pessoas p`;
+
+app.get("/admin/pessoas", podePessoas, async (c) => {
+  const where: string[] = [], params: unknown[] = [];
+  const p = (v: unknown) => { params.push(v); return "$" + params.length; };
+  where.push(c.req.query("arquivados") === "1" ? "p.arquivado_em IS NOT NULL" : "p.arquivado_em IS NULL");
+  const termo = txt(c.req.query("q"), 80);
+  if (termo) {
+    const x = p("%" + termo.replace(/[%_\\]/g, "\\$&") + "%");
+    const n = termo.replace(/\D/g, "");
+    where.push(`(p.nome ILIKE ${x} OR p.como_chamar ILIKE ${x} OR f.nome ILIKE ${x} OR f.bairro ILIKE ${x}` + (n.length >= 4 ? ` OR p.whatsapp LIKE ${p("%" + n + "%")}` : "") + ")");
+  }
+  const sit = umDe(c.req.query("situacao"), SITUACOES);
+  if (sit) where.push("p.situacao = " + p(sit));
+  const pagina = Math.max(1, parseInt(c.req.query("pagina") || "1", 10) || 1);
+  const onde = " WHERE " + where.join(" AND ");
+  const de = " FROM pessoas p LEFT JOIN familias f ON f.id = p.familia_id";
+  const [{ rows }, { rows: [conta] }, { rows: resumo }] = await Promise.all([
+    pool.query(`SELECT p.id::text, p.nome, p.como_chamar, p.situacao, p.whatsapp, ${IDADE} AS idade, p.papel_familia,
+        p.familia_id::text, f.nome AS familia, f.bairro${de}${onde} ORDER BY lower(p.nome), p.id LIMIT ${POR_PAGINA} OFFSET ${(pagina - 1) * POR_PAGINA}`, params),
+    pool.query(`SELECT count(*)::int AS total${de}${onde}`, params),
+    pool.query("SELECT situacao, count(*)::int AS total FROM pessoas WHERE arquivado_em IS NULL GROUP BY situacao"),
+  ]);
+  return c.json({ ok: true, linhas: rows, total: conta.total, pagina, paginas: Math.max(1, Math.ceil(conta.total / POR_PAGINA)), resumo });
+});
+
+// Aniversários de nascimento, casamento e batismo nos próximos dias (horário de Brasília).
+// Quem nasceu em 29/02 comemora em 28/02 nos anos que não são bissextos.
+app.get("/admin/pessoas/aniversariantes", podePessoas, async (c) => {
+  const dias = Math.min(31, Math.max(1, parseInt(c.req.query("dias") || "7", 10) || 7));
+  const { rows } = await pool.query(
+    `WITH d AS (SELECT ((now() AT TIME ZONE 'America/Sao_Paulo')::date + i) AS dia FROM generate_series(0, $1 - 1) i)
+     SELECT p.id::text, p.nome, p.como_chamar, p.whatsapp, v.tipo, to_char(d.dia, 'YYYY-MM-DD') AS dia,
+       (extract(year FROM d.dia) - extract(year FROM v.dt))::int AS anos
+     FROM pessoas p
+     CROSS JOIN LATERAL (VALUES ('nascimento', p.nascimento), ('casamento', p.data_casamento), ('batismo', p.data_batismo)) v(tipo, dt)
+     JOIN d ON to_char(v.dt, 'MM-DD') = to_char(d.dia, 'MM-DD')
+       OR (to_char(v.dt, 'MM-DD') = '02-29' AND to_char(d.dia, 'MM-DD') = '02-28' AND to_char(d.dia + 1, 'MM-DD') <> '02-29')
+     WHERE v.dt IS NOT NULL AND p.arquivado_em IS NULL AND p.situacao NOT IN ('falecido', 'transferido')
+     ORDER BY d.dia, lower(p.nome)`, [dias]);
+  return c.json({ ok: true, dias, linhas: rows });
+});
+
+app.get("/admin/pessoas/:id", podePessoas, async (c) => {
+  const id = soId(c.req.param("id"));
+  if (!id) return c.json({ ok: false, erro: "id-invalido" }, 400);
+  const { rows: [pessoa] } = await pool.query(SQL_PESSOA + " WHERE p.id = $1", [id]);
+  if (!pessoa) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+  let familia = null, membros: unknown[] = [];
+  if (pessoa.familia_id) {
+    [{ rows: [familia] }, { rows: membros }] = await Promise.all([
+      pool.query("SELECT id::text, nome, endereco, bairro, cidade, observacoes FROM familias WHERE id = $1", [pessoa.familia_id]),
+      pool.query(`SELECT p.id::text, p.nome, p.papel_familia, p.situacao, ${IDADE} AS idade FROM pessoas p
+        WHERE p.familia_id = $1 AND p.id <> $2 AND p.arquivado_em IS NULL
+        ORDER BY array_position(ARRAY['responsavel','conjuge','filho','outro'], p.papel_familia), p.nascimento NULLS LAST`, [pessoa.familia_id, id]),
+    ]);
+  }
+  return c.json({ ok: true, pessoa, familia, membros });
+});
+
+app.get("/admin/familias", podePessoas, async (c) => {
+  const { rows } = await pool.query(
+    `SELECT f.id::text, f.nome, f.endereco, f.bairro, count(p.id)::int AS membros FROM familias f
+     LEFT JOIN pessoas p ON p.familia_id = f.id AND p.arquivado_em IS NULL
+     GROUP BY f.id ORDER BY lower(f.nome), f.id LIMIT 2000`);
+  return c.json({ ok: true, familias: rows });
+});
+
+app.post("/admin/familias", podePessoas, async (c) => {
+  const a = quem(c);
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const nome = txt(d.nome, 100);
+  if (nome.length < 2) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  const valores = [nome, txt(d.endereco, 200) || null, txt(d.bairro, 80) || null, txt(d.observacoes, 500) || null];
+  const id = soId(d.id);
+  if (id) {
+    const { rowCount } = await pool.query("UPDATE familias SET nome=$2, endereco=$3, bairro=$4, observacoes=$5, atualizado_em=now() WHERE id=$1", [id, ...valores]);
+    if (!rowCount) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+    await registrar(a, "editou família", "família nº " + id);
+    return c.json({ ok: true, id });
+  }
+  const { rows: [f] } = await pool.query("INSERT INTO familias (nome, endereco, bairro, observacoes, criado_por) VALUES ($1,$2,$3,$4,$5) RETURNING id::text", [...valores, a.email]);
+  await registrar(a, "criou família", "família nº " + f.id);
+  return c.json({ ok: true, id: f.id });
+});
+
+app.post("/admin/pessoas", podePessoas, async (c) => {
+  const a = quem(c);
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const nome = txt(d.nome, 120).replace(/\s+/g, " ");
+  if (nome.length < 2) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  const id = soId(d.id);
+  const estado = umDe(d.estado_civil, ESTADOS_CIVIS);
+  const datas = Object.fromEntries(DATAS_PESSOA.map((k) => [k, data(d[k])]));
+  if (estado === null || estado === "solteiro") datas.data_casamento = null;
+  for (const k of DATAS_PESSOA) if (datas[k] && datas[k]! > new Date().toISOString().slice(0, 10)) return c.json({ ok: false, erro: "data-no-futuro", campo: k }, 400);
+  const whatsapp = zap(d.whatsapp);
+  const consent = d.consentimento === true;
+
+  // Família: uma que já existe, uma nova (criada junto) ou nenhuma
+  let familiaId = soId(d.familia_id);
+  const nova = (d.nova_familia && typeof d.nova_familia === "object" ? d.nova_familia : null) as Record<string, unknown> | null;
+  if (nova && txt(nova.nome, 100).length < 2) return c.json({ ok: false, erro: "familia-sem-nome" }, 400);
+
+  // Na hora de cadastrar, avisa se parece repetido (mesmo nome, ou mesmo WhatsApp e mesmo primeiro nome)
+  if (!id && d.confirmar_duplicado !== true) {
+    const { rows } = await pool.query(
+      `SELECT id::text, nome FROM pessoas WHERE lower(nome) = lower($1)
+         OR ($2::text IS NOT NULL AND whatsapp = $2 AND lower(split_part(nome, ' ', 1)) = lower(split_part($1, ' ', 1))) LIMIT 3`,
+      [nome, whatsapp]);
+    if (rows.length) return c.json({ ok: false, erro: "possivel-duplicado", parecidos: rows }, 409);
+  }
+
+  const cli = await pool.connect();
+  try {
+    await cli.query("BEGIN");
+    if (nova) {
+      const { rows: [f] } = await cli.query(
+        "INSERT INTO familias (nome, endereco, bairro, criado_por) VALUES ($1,$2,$3,$4) RETURNING id::text",
+        [txt(nova.nome, 100), txt(nova.endereco, 200) || null, txt(nova.bairro, 80) || null, a.email]);
+      familiaId = f.id;
+    }
+    const valores = [nome, txt(d.como_chamar, 40) || null, umDe(d.sexo, ["F", "M"]), datas.nascimento, whatsapp, emailOk(d.email),
+      estado, datas.data_casamento, familiaId, familiaId ? umDe(d.papel_familia, PAPEIS) : null,
+      umDe(d.situacao, SITUACOES) || "visitante", datas.primeira_visita, datas.data_conversao, datas.data_batismo, datas.membro_desde,
+      txt(d.origem, 80) || null, consent, txt(d.observacoes, 1000) || null];
+    let pid = id;
+    if (id) {
+      const { rowCount } = await cli.query(
+        `UPDATE pessoas SET nome=$2, como_chamar=$3, sexo=$4, nascimento=$5, whatsapp=$6, email=$7, estado_civil=$8, data_casamento=$9,
+           familia_id=$10, papel_familia=$11, situacao=$12, primeira_visita=$13, data_conversao=$14, data_batismo=$15, membro_desde=$16,
+           origem=$17, consentimento_em = CASE WHEN $18 AND NOT consentimento THEN now() WHEN NOT $18 THEN NULL ELSE consentimento_em END,
+           consentimento=$18, observacoes=$19, atualizado_em=now()
+         WHERE id=$1`, [id, ...valores]);
+      if (!rowCount) { await cli.query("ROLLBACK"); return c.json({ ok: false, erro: "nao-encontrado" }, 404); }
+    } else {
+      const { rows: [p] } = await cli.query(
+        `INSERT INTO pessoas (nome, como_chamar, sexo, nascimento, whatsapp, email, estado_civil, data_casamento, familia_id, papel_familia,
+           situacao, primeira_visita, data_conversao, data_batismo, membro_desde, origem, consentimento, observacoes, consentimento_em, criado_por)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18, CASE WHEN $17 THEN now() END, $19) RETURNING id::text`,
+        [...valores, a.email]);
+      pid = p.id;
+    }
+    await cli.query("COMMIT");
+    await registrar(a, id ? "editou pessoa" : "cadastrou pessoa", "pessoa nº " + pid, nova ? { familia_nova: familiaId } : undefined);
+    return c.json({ ok: true, id: pid, familia_id: familiaId });
+  } catch (e) {
+    await cli.query("ROLLBACK").catch(() => {});
+    if ((e as { code?: string }).code === "23503") return c.json({ ok: false, erro: "familia-nao-encontrada" }, 400);
+    throw e;
+  } finally {
+    cli.release();
+  }
+});
+
+app.post("/admin/pessoas/:id/arquivar", podePessoas, async (c) => {
+  const id = soId(c.req.param("id"));
+  if (!id) return c.json({ ok: false, erro: "id-invalido" }, 400);
+  const { arquivar } = await c.req.json<{ arquivar?: boolean }>().catch(() => ({ arquivar: true }));
+  const { rowCount } = await pool.query(
+    "UPDATE pessoas SET arquivado_em = CASE WHEN $2 THEN now() END, atualizado_em = now() WHERE id = $1", [id, arquivar !== false]);
+  if (!rowCount) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+  await registrar(quem(c), arquivar !== false ? "arquivou pessoa" : "reativou pessoa", "pessoa nº " + id);
+  return c.json({ ok: true });
+});
+
+// Leva um cadastro de visitante (formulário do site) para Pessoas. O formulário e a tabela de visitantes não mudam.
+app.post("/admin/pessoas/do-visitante/:id", podePessoas, async (c) => {
+  const a = quem(c);
+  const vid = soId(c.req.param("id"));
+  if (!vid) return c.json({ ok: false, erro: "id-invalido" }, 400);
+  const { rows: [ja] } = await pool.query("SELECT id::text FROM pessoas WHERE visitante_id = $1", [vid]);
+  if (ja) return c.json({ ok: true, id: ja.id, existia: true });
+  const { rows: [v] } = await pool.query(
+    `SELECT nome, whatsapp, email, to_char(nascimento, 'YYYY-MM-DD') AS nascimento, bairro, endereco, origem, consentimento, criado_em,
+       to_char(criado_em AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS dia FROM visitantes WHERE id = $1`, [vid]);
+  if (!v) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+  const cli = await pool.connect();
+  try {
+    await cli.query("BEGIN");
+    let familiaId: string | null = null;
+    if (v.bairro || v.endereco) {
+      const sobrenome = String(v.nome).trim().split(/\s+/).slice(-1)[0];
+      const { rows: [f] } = await cli.query(
+        "INSERT INTO familias (nome, endereco, bairro, criado_por) VALUES ($1,$2,$3,$4) RETURNING id::text",
+        ["Família " + sobrenome, v.endereco || null, v.bairro || null, a.email]);
+      familiaId = f.id;
+    }
+    const { rows: [p] } = await cli.query(
+      `INSERT INTO pessoas (nome, whatsapp, email, nascimento, familia_id, papel_familia, situacao, primeira_visita, origem,
+         visitante_id, consentimento, consentimento_em, criado_por)
+       VALUES ($1,$2,$3,$4,$5,$6,'visitante',$7,$8,$9,$10, CASE WHEN $10 THEN $11::timestamptz END, $12) RETURNING id::text`,
+      [txt(v.nome, 120), zap(v.whatsapp), emailOk(v.email), v.nascimento, familiaId, familiaId ? "responsavel" : null,
+        v.dia, txt(v.origem, 80) || "Formulário do site", vid, v.consentimento === true, v.criado_em, a.email]);
+    await cli.query("COMMIT");
+    await registrar(a, "levou visitante para Pessoas", "pessoa nº " + p.id, { visitante: vid });
+    return c.json({ ok: true, id: p.id, existia: false });
+  } catch (e) {
+    await cli.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    cli.release();
+  }
 });
 
 /* ---------- cadastros ---------- */
