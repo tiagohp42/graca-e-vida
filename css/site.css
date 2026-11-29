@@ -550,7 +550,7 @@ body.menu-aberto .wa-flutuante{display:none}
 /* App (PWA): botão no menu, aviso no celular e passo a passo do iPhone */
 .gaveta-painel .btn-app{margin-top:10px;background:transparent;color:#fff;border:1.5px solid rgba(225,198,106,.7);border-radius:999px;min-height:48px;font:700 15px var(--sans);cursor:pointer}
 .gaveta-painel .btn-app[hidden]{display:none}
-.app-aviso{position:fixed;left:12px;right:88px;bottom:18px;z-index:44;display:flex;align-items:center;gap:10px;background:var(--preto);color:#fff;border-radius:16px;padding:10px 10px 10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.35);animation:app-sobe .3s ease}
+.app-aviso{position:fixed;left:12px;right:12px;bottom:92px;max-width:480px;margin:0 auto;z-index:44;display:flex;align-items:center;gap:10px;background:var(--preto);color:#fff;border-radius:16px;padding:10px 10px 10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.35);animation:app-sobe .3s ease}
 .app-aviso img{border-radius:10px;flex:none}
 .app-aviso span{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
 .app-aviso b{font-size:14px}
