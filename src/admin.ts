@@ -399,44 +399,38 @@ function situacaoDev(v?: Devocional): [string, string] {
   if (v.situacao === "rascunho") return ["Rascunho", "aguardando"];
   return v.data <= hojeSP ? ["Publicado", "mural"] : ["Agendado", "privado"];
 }
-// Próximos dias úteis (6 semanas) + os últimos 5 dias úteis, para enxergar o que falta escrever
-function diasUteis(): string[] {
-  const [a, m, d] = hojeSP.split("-").map(Number);
-  const out: string[] = [];
-  for (let i = -7; i <= 42; i++) {
-    const dt = new Date(Date.UTC(a, m - 1, d + i));
-    if (dt.getUTCDay() !== 0 && dt.getUTCDay() !== 6) out.push(dt.toISOString().slice(0, 10));
-  }
-  return out;
-}
-
+// Só os devocionais já escritos: primeiro os próximos (do mais perto ao mais longe), depois os que já passaram
 async function carregarDevocionais() {
   status.textContent = "Carregando…";
   try {
     const j = await api("/admin/devocionais");
     devocionais = j.devocionais; hojeSP = j.hoje;
-    const porDia = new Map(devocionais.map((v) => [v.data, v]));
-    const dias = diasUteis();
-    const faltam = dias.filter((d) => d >= hojeSP && !porDia.get(d)?.situacao?.startsWith("agend")).length;
-    $("[data-dev-lista]").innerHTML = '<table class="cartoes"><thead><tr><th>Dia</th><th>Situação</th><th>Título</th></tr></thead><tbody>' +
-      dias.map((d) => {
-        const v = porDia.get(d); const [t, c] = situacaoDev(v);
-        return '<tr data-dev-dia="' + d + '" tabindex="0"' + (d === hojeSP ? ' class="hoje"' : "") + '><td data-rotulo="Dia">' + diaBonito(d) + (d === hojeSP ? " · hoje" : "") +
-          '</td><td data-rotulo="Situação"><span class="tag est-' + c + '">' + t + '</span></td><td data-rotulo="Título">' + esc(v?.titulo || "—") + "</td></tr>";
-      }).join("") + "</tbody></table>";
-    status.textContent = faltam ? faltam + (faltam === 1 ? " dia útil" : " dias úteis") + " das próximas semanas ainda sem Graça Diária agendada." : "Todos os dias das próximas semanas já estão agendados. 🙌";
+    const proximos = devocionais.filter((v) => v.data >= hojeSP).sort((a, b) => a.data.localeCompare(b.data));
+    const passados = devocionais.filter((v) => v.data < hojeSP).sort((a, b) => b.data.localeCompare(a.data));
+    const linha = (v: Devocional) => {
+      const [t, c] = situacaoDev(v);
+      return '<tr data-dev-dia="' + v.data + '" tabindex="0"' + (v.data === hojeSP ? ' class="hoje"' : "") + '><td data-rotulo="Dia">' + diaBonito(v.data) + (v.data === hojeSP ? " · hoje" : "") +
+        '</td><td data-rotulo="Situação"><span class="tag est-' + c + '">' + t + '</span></td><td data-rotulo="Título">' + esc(v.titulo) + "</td></tr>";
+    };
+    $("[data-dev-lista]").innerHTML = devocionais.length
+      ? '<table class="cartoes"><thead><tr><th>Dia</th><th>Situação</th><th>Título</th></tr></thead><tbody>' +
+        [...proximos, ...passados].map(linha).join("") + "</tbody></table>"
+      : vazio("Nenhuma Graça Diária escrita ainda. Toque em \"Escrever nova Graça Diária\" para começar.");
+    const agendados = proximos.filter((v) => v.situacao === "agendado").length;
+    status.textContent = agendados ? agendados + (agendados === 1 ? " Graça Diária agendada" : " Graças Diárias agendadas") + " a partir de hoje." : "";
   } catch { status.textContent = "Não conseguimos carregar a Graça Diária agora. Tente de novo."; }
 }
+$("[data-dev-nova]").addEventListener("click", () => preencherDev(""));
 
 function preencherDev(dia: string) {
-  const v = devocionais.find((x) => x.data === dia);
+  const v = dia ? devocionais.find((x) => x.data === dia) : undefined;
   formDev.reset();
   const f = formDev.elements;
   const set = (n: string, val: unknown) => { (f.namedItem(n) as HTMLInputElement).value = val == null ? "" : String(val); };
   set("id", v?.id); set("data", dia);
   $("[data-dev-ia-res]").hidden = true;
   if (v) CAMPOS_DEV.forEach((k) => set(k, v[k]));
-  $("[data-dev-titulo-form]").textContent = (v ? "Editar" : "Escrever") + " a Graça Diária de " + diaBonito(dia).toLowerCase();
+  $("[data-dev-titulo-form]").textContent = !dia ? "Escrever nova Graça Diária" : (v ? "Editar" : "Escrever") + " a Graça Diária de " + diaBonito(dia).toLowerCase();
   $("[data-dev-quem]").textContent = v ? "Escrito por " + v.criado_por + (v.atualizado_por ? " · última edição por " + v.atualizado_por : "") : "";
   $("[data-dev-excluir]").hidden = !v;
   formDev.hidden = false;
@@ -526,7 +520,7 @@ $("[data-dev-previa]").addEventListener("click", () => {
   const par = (t: string) => t.split(/\n{2,}/).map((p) => "<p>" + p.replace(/\n/g, "<br>") + "</p>").join("");
   const corpo = $("[data-ficha-corpo]", ficha);
   corpo.innerHTML = '<div class="previa-dev"><p class="msg">Prévia · ' + esc(diaBonito(String(fd.get("data") || hojeSP))) + "</p><h3>" + g("titulo") + "</h3>" +
-    "<blockquote>“" + g("versiculo") + "”<cite>" + g("versiculo_ref") + " (ARC)</cite></blockquote>" + par(g("reflexao")) +
+    "<blockquote>“" + g("versiculo") + "”<cite>" + g("versiculo_ref") + " (NVT)</cite></blockquote>" + par(g("reflexao")) +
     (g("oracao") ? "<h4>Oração</h4>" + par(g("oracao")) : "") + (g("pergunta") ? "<h4>Para conversar em família ou na célula</h4><p>" + g("pergunta") + "</p>" : "") +
     (g("desafio") ? "<h4>Desafio do dia</h4><p>" + g("desafio") + "</p>" : "") +
     (g("leituras") ? "<h4>Leituras do dia</h4><ul>" + g("leituras").split(";").map((l) => l.trim()).filter(Boolean).map((l) => "<li>☐ " + l + "</li>").join("") + "</ul>" : "") +

@@ -671,7 +671,7 @@ const PROMPT_PREENCHER = `Você ajuda a equipe da Comunidade Graça e Vida (igre
 O diácono Felipe manda o texto do devocional como escreveu: às vezes completo, às vezes só um rascunho com título, versículo base e a reflexão. Sua tarefa é transformar esse texto nos campos do formulário.
 
 Regras:
-- Bíblia: sempre a versão Almeida Revista e Corrigida (ARC). Se o Felipe colou o texto do versículo, mantenha as palavras dele (só corrija erro de digitação evidente). Se ele mandou só a referência, escreva o texto ARC dessa referência e avise em "avisos" que é preciso conferir o versículo na Bíblia ARC antes de agendar.
+- Bíblia: sempre a Nova Versão Transformadora (NVT). Se o Felipe colou o texto do versículo, mantenha as palavras dele (só corrija erro de digitação evidente). Se ele mandou só a referência, escreva o texto NVT dessa referência e avise em "avisos" que é preciso conferir o versículo na Bíblia NVT antes de agendar. Se o texto colado claramente for de outra versão (ex.: "vós", "vossa" da Almeida), avise em "avisos" que o versículo parece não ser da NVT.
 - Referência no formato "Livro capítulo:versículo" (ex.: "Lamentações 3:22-23"), com o nome do livro por extenso em português.
 - Reflexão: é o texto do Felipe. Corrija ortografia, acentuação, pontuação e concordância, e reescreva frases confusas ou longas demais para ficarem claras, sem mudar a mensagem, o tom pastoral nem o jeito dele falar. Não acrescente ideias, histórias ou versículos que ele não trouxe. Separe os parágrafos com uma linha em branco. Não use markdown, títulos nem listas.
 - Título: use o do Felipe (corrigido). Se não houver, crie um curto (até 6 palavras) a partir da mensagem.
@@ -714,10 +714,10 @@ app.post("/admin/devocionais/preencher", podeDevocionais, async (c) => {
 });
 
 app.get("/admin/devocionais", podeDevocionais, async (c) => {
-  // De 3 semanas atrás até 6 semanas à frente (ou o mês pedido: ?mes=AAAA-MM)
+  // Dos últimos 2 meses até 1 ano à frente (ou o mês pedido: ?mes=AAAA-MM)
   const mes = /^\d{4}-\d{2}$/.test(c.req.query("mes") || "") ? c.req.query("mes") + "-01" : null;
   const { rows } = await pool.query(
-    `${SQL_DEVOCIONAL_ADMIN} WHERE ($1::date IS NULL AND data BETWEEN ${HOJE_SP} - 21 AND ${HOJE_SP} + 42)
+    `${SQL_DEVOCIONAL_ADMIN} WHERE ($1::date IS NULL AND data BETWEEN ${HOJE_SP} - 60 AND ${HOJE_SP} + 366)
        OR ($1::date IS NOT NULL AND date_trunc('month', data) = $1::date) ORDER BY data`, [mes],
   );
   return c.json({ ok: true, devocionais: rows, hoje: (await pool.query(`SELECT to_char(${HOJE_SP}, 'YYYY-MM-DD') AS d`)).rows[0].d });

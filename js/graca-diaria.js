@@ -48,7 +48,7 @@
       $("[data-gd-dia]").textContent = dataLonga(v.data);
       $("[data-gd-titulo]").textContent = v.titulo;
       $("[data-gd-versiculo]").textContent = "“" + v.versiculo + "”";
-      $("[data-gd-ref]").textContent = v.versiculo_ref + " (ARC)";
+      $("[data-gd-ref]").textContent = v.versiculo_ref + " (NVT)";
       pintarReflexao();
       mostrarBloco("[data-gd-bloco-oracao]", v.oracao, "[data-gd-oracao]");
       mostrarBloco("[data-gd-bloco-pergunta]", v.pergunta, "[data-gd-pergunta]");
@@ -119,7 +119,7 @@
       ctx.fillStyle = "#FFFFFF";
       linhas.forEach(function (l) { ctx.fillText(l, W / 2, y); y += tam * 1.28; });
       ctx.fillStyle = "#E1C66A"; ctx.font = '600 34px "Montserrat", sans-serif';
-      ctx.fillText(atual.versiculo_ref + " (ARC)", W / 2, y + 30);
+      ctx.fillText(atual.versiculo_ref + " (NVT)", W / 2, y + 30);
       ctx.fillStyle = "rgba(255,255,255,.75)"; ctx.font = '600 28px "Montserrat", sans-serif';
       ctx.fillText("gracaevida.com/devocional", W / 2, H - (formato === "story" ? 150 : 100));
       return new Promise(function (ok) { cv.toBlob(ok, "image/png"); });

@@ -136,7 +136,7 @@ CREATE TABLE IF NOT EXISTS devocionais (
   data           date NOT NULL UNIQUE,                -- o dia em que aparece no site
   titulo         text NOT NULL,
   versiculo_ref  text NOT NULL,                       -- ex.: "Lamentações 3:22-23"
-  versiculo      text NOT NULL,                       -- o texto do versículo (ARC)
+  versiculo      text NOT NULL,                       -- o texto do versículo (NVT; até nov/2026 era ARC)
   reflexao       text NOT NULL,
   oracao         text,
   pergunta       text,                                -- para conversar em família ou na célula

@@ -211,7 +211,8 @@
     <section class="equipe" data-sec="devocionais" hidden>
       <div class="cartao">
         <h2>Graça Diária</h2>
-        <p class="msg">Um devocional por dia útil (segunda a sexta), na versão <strong>ARC</strong>. O que está <strong>agendado</strong> aparece no site à meia-noite do dia; o <strong>rascunho</strong> não aparece. Toque num dia para escrever.</p>
+        <p class="msg">Um devocional por dia útil (segunda a sexta), na versão <strong>NVT</strong> (Nova Versão Transformadora). O que está <strong>agendado</strong> aparece no site à meia-noite do dia; o <strong>rascunho</strong> não aparece. Toque numa Graça Diária da lista para editar.</p>
+        <button class="btn btn-preto btn-sm" type="button" data-dev-nova>✍️ Escrever nova Graça Diária</button>
         <div class="tabela" data-dev-lista></div>
       </div>
       <form class="cartao" data-form-dev hidden>
@@ -228,7 +229,7 @@
           <div class="campo"><label class="lbl" for="dv-data">Dia *</label><input id="dv-data" name="data" type="date" required></div>
           <div class="campo largo"><label class="lbl" for="dv-t">Título *</label><input id="dv-t" name="titulo" required maxlength="120" placeholder="Nova a cada manhã"></div>
           <div class="campo"><label class="lbl" for="dv-ref">Referência *</label><input id="dv-ref" name="versiculo_ref" required maxlength="80" placeholder="Lamentações 3:22-23"></div>
-          <div class="campo largo"><label class="lbl" for="dv-v">Versículo (ARC) *</label><textarea id="dv-v" name="versiculo" required maxlength="1200" rows="3"></textarea></div>
+          <div class="campo largo"><label class="lbl" for="dv-v">Versículo (NVT) *</label><textarea id="dv-v" name="versiculo" required maxlength="1200" rows="3"></textarea></div>
           <div class="campo largo"><label class="lbl" for="dv-r">Reflexão * <span class="opc">(deixe uma linha em branco entre os parágrafos)</span></label><textarea id="dv-r" name="reflexao" required maxlength="6000" rows="10"></textarea></div>
           <div class="campo largo"><label class="lbl" for="dv-o">Oração</label><textarea id="dv-o" name="oracao" maxlength="1500" rows="3"></textarea></div>
           <div class="campo largo"><label class="lbl" for="dv-p">Pergunta para a família ou a célula</label><input id="dv-p" name="pergunta" maxlength="400"></div>
