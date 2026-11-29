@@ -38,7 +38,7 @@
   var falta = diasEntre(hoje, "2026-12-31");
   if (falta >= 0) {
     $("[data-pv-dias]").textContent = falta === 0 ? "Hoje" : String(falta);
-    $("[data-pv-texto]").textContent = falta === 0 ? "é o Culto da Virada! 🙌" : (falta === 1 ? "dia" : "dias") + " para o Culto da Virada";
+    $("[data-pv-texto]").textContent = falta === 0 ? "é o Culto da Virada, às 22h! 🙌" : (falta === 1 ? "dia" : "dias") + " para o Culto da Virada (31/12, às 22h)";
     $("[data-pv-contagem]").hidden = false;
   }
 
