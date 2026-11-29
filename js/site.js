@@ -779,6 +779,21 @@
   /* ---------- App (PWA): instalar o site na tela inicial do celular ---------- */
   function app() {
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});
+
+    // Aviso de "sem internet": o app mostra o que ficou guardado
+    var faixa = null;
+    function conexao() {
+      if (navigator.onLine) { if (faixa) { faixa.remove(); faixa = null; } return; }
+      if (faixa) return;
+      faixa = document.createElement("div");
+      faixa.className = "faixa-offline"; faixa.setAttribute("role", "status");
+      faixa.textContent = "Sem internet · mostrando a última versão guardada";
+      document.body.appendChild(faixa);
+    }
+    window.addEventListener("online", conexao);
+    window.addEventListener("offline", conexao);
+    conexao();
+
     var instalado = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
     if (instalado) return;
     var ua = navigator.userAgent;

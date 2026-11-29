@@ -564,3 +564,4 @@ body.menu-aberto .wa-flutuante{display:none}
 .app-ios ol{margin:0 0 12px;padding-left:20px;display:flex;flex-direction:column;gap:10px;font-size:16px;line-height:1.5}
 .app-ios svg{vertical-align:-4px}
 .app-ios .btn{width:100%;min-height:48px;margin-top:6px}
+.faixa-offline{position:fixed;top:0;left:0;right:0;z-index:80;background:#865F18;color:#fff;text-align:center;font:700 13px var(--sans);padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top))}
