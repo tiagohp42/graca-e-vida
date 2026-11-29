@@ -1,4 +1,4 @@
-/* Área da equipe (/equipe/): login (Neon Auth) + cadastros, eventos, usuários e histórico vindos da API.
+/* Painel do ministério (/equipe/): login (Neon Auth) + cadastros, eventos, usuários e histórico vindos da API.
    Gerado em js/admin.js por `npm run build`. */
 import { createAuthClient, type VanillaBetterAuthClient } from "@neon/auth";
 
@@ -36,7 +36,7 @@ const NIVEL: Record<string, string> = {
 };
 const ABAS: Record<string, string> = {
   oracao: "Pedidos de oração", visitantes: "Visitantes", inscricoes: "Inscrições",
-  devocionais: "Graça Diária", eventos: "Eventos", avisos: "Avisos", equipe: "Usuários", historico: "Histórico",
+  devocionais: "Graça Diária", eventos: "Eventos", avisos: "Recados da igreja", equipe: "Usuários", historico: "Histórico",
 };
 
 /* ---------- endereços: /equipe/<aba>/<id> (links diretos para notificações e app) ---------- */
@@ -684,7 +684,7 @@ async function carregarAvisos() {
 function limparAviso() {
   formAviso.reset();
   (formAviso.elements.namedItem("id") as HTMLInputElement).value = "";
-  $("[data-av-titulo-form]").textContent = "Novo aviso";
+  $("[data-av-titulo-form]").textContent = "Novo recado";
   $("[data-av-cancelar]").hidden = true;
 }
 formAviso.addEventListener("submit", async (e) => {
@@ -717,7 +717,7 @@ $("[data-lista-avisos]").addEventListener("click", async (e) => {
     const set = (n: string, val: unknown) => { (f.namedItem(n) as HTMLInputElement).value = val == null ? "" : String(val); };
     set("id", v.id); set("texto", v.texto); set("botao_texto", v.botao_texto); set("botao_link", v.botao_link); set("inicio", v.inicio); set("fim", v.fim);
     (f.namedItem("ativo") as HTMLInputElement).checked = v.ativo;
-    $("[data-av-titulo-form]").textContent = "Editar aviso";
+    $("[data-av-titulo-form]").textContent = "Editar recado";
     $("[data-av-cancelar]").hidden = false;
     formAviso.scrollIntoView({ behavior: "smooth" });
   }

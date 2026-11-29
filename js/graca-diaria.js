@@ -243,7 +243,7 @@
         if (e <= s) return;
         if (s > pos) addTexto(p, t.slice(pos, s));
         var m = document.createElement("mark"); m.setAttribute("data-p", i); m.setAttribute("data-s", s); m.setAttribute("data-e", e);
-        m.title = "Toque para tirar o grifo";
+        m.title = "Toque para tirar a marcação";
         addTexto(m, t.slice(s, e)); p.appendChild(m); pos = e;
       });
       if (pos < t.length) addTexto(p, t.slice(pos));
@@ -288,13 +288,13 @@
     d.grifos = juntar((d.grifos || []).concat(selecao));
     guardar(); selecao = null; botaoGrifar.hidden = true;
     try { window.getSelection().removeAllRanges(); } catch (e) { /* ok */ }
-    pintarReflexao(); avisar("Trecho grifado 🖍️"); atualizarConquistas(true);
+    pintarReflexao(); avisar("Trecho marcado 🖍️"); atualizarConquistas(true);
   });
   reflexao.addEventListener("click", function (e) {
     var m = e.target.closest ? e.target.closest("mark") : null;
     if (!m || !atual) return;
     var s = window.getSelection(); if (s && !s.isCollapsed) return;
-    if (!confirm("Tirar este grifo?")) return;
+    if (!confirm("Tirar esta marcação?")) return;
     var p = +m.getAttribute("data-p"), ini = +m.getAttribute("data-s"), fim = +m.getAttribute("data-e"), d = doDia(atual.data);
     d.grifos = (d.grifos || []).filter(function (g) { return !(g[0] === p && g[1] < fim && g[2] > ini); });
     guardar(); pintarReflexao();
@@ -384,14 +384,14 @@
   /* ---------- Conquistas ---------- */
   var publicados = [];
   var CONQUISTAS = [
-    { id: "primeiro", ico: "🌱", nome: "Primeiro passo", txt: "Concluiu a primeira Graça Diária", ok: function (e) { return e.feitos >= 1; } },
-    { id: "tres", ico: "🔥", nome: "Três seguidos", txt: "3 dias úteis seguidos", ok: function (e) { return e.seq >= 3; } },
-    { id: "semana", ico: "📅", nome: "Uma semana", txt: "5 dias úteis seguidos", ok: function (e) { return e.seq >= 5; } },
-    { id: "duas", ico: "🏅", nome: "Duas semanas", txt: "10 dias úteis seguidos", ok: function (e) { return e.seq >= 10; } },
-    { id: "mes", ico: "👑", nome: "Um mês", txt: "20 dias úteis seguidos", ok: function (e) { return e.seq >= 20; } },
-    { id: "quiz", ico: "🧠", nome: "Mente afiada", txt: "Acertou 5 Graça Quiz", ok: function (e) { return e.quiz >= 5; } },
-    { id: "grato", ico: "🙌", nome: "Coração grato", txt: "Lista de gratidão em 5 dias", ok: function (e) { return e.grato >= 5; } },
-    { id: "grifo", ico: "🖍️", nome: "Leitor atento", txt: "Grifou trechos em 3 dias", ok: function (e) { return e.grifos >= 3; } }
+    { id: "primeiro", ico: "🌱", nome: "Semente plantada", txt: "Concluiu a primeira Graça Diária", ok: function (e) { return e.feitos >= 1; } },
+    { id: "tres", ico: "🔥", nome: "Raiz firme", txt: "3 dias úteis seguidos", ok: function (e) { return e.seq >= 3; } },
+    { id: "semana", ico: "📅", nome: "Fiel na semana", txt: "5 dias úteis seguidos", ok: function (e) { return e.seq >= 5; } },
+    { id: "duas", ico: "🏅", nome: "Constante", txt: "10 dias úteis seguidos", ok: function (e) { return e.seq >= 10; } },
+    { id: "mes", ico: "🌳", nome: "Árvore frutífera", txt: "20 dias úteis seguidos", ok: function (e) { return e.seq >= 20; } },
+    { id: "quiz", ico: "🧠", nome: "Conhece a Palavra", txt: "Acertou 5 Graça Quiz", ok: function (e) { return e.quiz >= 5; } },
+    { id: "grato", ico: "🙌", nome: "Coração grato", txt: "“Hoje eu agradeço” em 5 dias", ok: function (e) { return e.grato >= 5; } },
+    { id: "grifo", ico: "🖍️", nome: "Olhos na Palavra", txt: "Marcou trechos da Palavra em 3 dias", ok: function (e) { return e.grifos >= 3; } }
   ];
   function estatisticas() {
     var dias = memoria.dias, e = { feitos: 0, seq: 0, quiz: 0, grato: 0, grifos: 0 };

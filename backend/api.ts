@@ -500,7 +500,7 @@ app.post("/push/graca-diaria", async (c) => {
     `SELECT to_char(data,'YYYY-MM-DD') AS data, titulo, versiculo_ref FROM devocionais WHERE situacao='agendado' AND data = ${HOJE_SP}`);
   if (!dev) return c.json({ ok: true, enviados: 0, motivo: "sem Graça Diária hoje" });
   const r = await transmitir("graca-diaria", dev.data, "graca-diaria",
-    { title: "☀️ Graça Diária", body: dev.titulo + " · " + dev.versiculo_ref, url: "/devocional/" + dev.data + "/", tag: "graca-diaria" });
+    { title: "☀️ Bom dia! Sua Graça Diária chegou", body: dev.titulo + " · " + dev.versiculo_ref, url: "/devocional/" + dev.data + "/", tag: "graca-diaria" });
   return c.json({ ok: true, enviados: r.ok, removidas: r.removida, falharam: r.falhou, repetido: r.repetido });
 });
 

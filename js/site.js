@@ -940,8 +940,8 @@
   var TEXTOS_PUSH = {
     "graca-diaria": { nome: "a Graça Diária", titulo: "Receba a Graça Diária todo dia", msg: "Um aviso às 6h, de segunda a sexta. Sem cadastro.",
       ativo: "✅ Graça Diária ativada", ativoMsg: "Você recebe um aviso às 6h, de segunda a sexta." },
-    "agenda": { nome: "os lembretes", titulo: "Receba lembretes da agenda", msg: "No dia do culto e dos encontros, e na véspera dos eventos.",
-      ativo: "✅ Lembretes da agenda ativados", ativoMsg: "Avisamos às 14h no dia do culto e dos encontros, e às 19h na véspera dos eventos." }
+    "agenda": { nome: "os lembretes", titulo: "Não perca nenhum encontro", msg: "No dia do culto e dos encontros, e na véspera dos eventos.",
+      ativo: "✅ Você não vai perder nenhum encontro", ativoMsg: "Avisamos às 14h no dia do culto e dos encontros, e às 19h na véspera dos eventos." }
   };
   function notificacoes() {
     var caixas = $$("[data-push]");

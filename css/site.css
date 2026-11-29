@@ -49,7 +49,9 @@ p{margin:0}
 .contrib-cel{display:none;padding:10px 14px;min-height:46px;font-size:14px;flex:none;gap:7px;background:transparent;color:var(--ouro);border:1.5px solid var(--ouro)}
 .contrib-cel:hover{color:#1A1208;background:var(--ouro)}
 
-@media (max-width:1180px){
+/* O menu cheio com os nomes novos (Nossa caminhada, Materiais das células...) precisa de ~1420px: a barra do topo vai até 1460px e, abaixo de 1480px de tela, vira menu ☰ */
+.topo nav.wrap{max-width:1460px}
+@media (max-width:1480px){
   .links{display:none}
   .menu-btn{display:inline-flex}
   .contrib-cel{display:inline-flex}
