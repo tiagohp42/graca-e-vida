@@ -113,12 +113,13 @@
   @media (max-width:560px){.adm .dev-prog li button{grid-template-columns:auto 1fr}.adm .dev-prog li .t{grid-column:1/-1;white-space:normal}}
   .adm .dev-falta{margin:0 0 10px;font-size:13px;color:#6b4a00;background:#fff1c9;border-radius:8px;padding:8px 10px}
   .adm .dev-falta button,.adm .aviso-fds button{font:inherit;font-weight:700;color:#865F18;background:none;border:0;padding:0 2px;cursor:pointer;text-decoration:underline}
-  .adm .aviso-fds{margin:6px 0 0;font-size:13px;color:#9b1c1c;background:#fdeaea;border-radius:8px;padding:8px 10px;line-height:1.5}
+  .adm .aviso-fds{margin:6px 0 0;font-size:13px;color:#865F18;background:#fff6e6;border-radius:8px;padding:8px 10px;line-height:1.5}
   .adm .dev-msg{margin:14px 0 0;padding:10px 12px;border-radius:8px;font-weight:600;background:#fdeaea;color:#9b1c1c}
   .adm .dev-msg.ok{background:#e6f4ea;color:#1e5b31}
   .adm .dev-sub-lista{font-size:1rem;margin:18px 0 6px}
   .adm .dica-sazonal{margin:6px 0 0;font-size:13px;color:#865F18;background:#fff6e6;border-radius:8px;padding:8px 10px}
-  .adm .cal-dia.fds{background:#f3efe8;color:#b3a894;cursor:default;border-color:transparent}
+  .adm .cal-dia.fds{background:#f3efe8;color:#9c917d;border-color:transparent}
+  .adm .cal-dia.fds.extra::before{content:"✨";position:absolute;top:1px;left:3px;font-size:10px}
   .adm .cal-dia.fora{visibility:hidden}
   .adm .cal-dia.hoje{outline:2px solid #865F18;outline-offset:1px}
   .adm .cal-dia.pub{background:#3d8b4f;border-color:#3d8b4f;color:#fff}
@@ -127,7 +128,7 @@
   .adm .cal-dia.vazio{background:#fff4f1;border-color:#f0c7bd;color:#9a3b2b}
   .adm .cal-legenda{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-size:12px;color:#6b5f52;margin:8px 0 0}
   .adm .cal-legenda span{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:-6px}
-  .adm .c-pub{background:#3d8b4f}.adm .c-ag{background:#E1C66A}.adm .c-ras{border:2px dashed #b38a2e;background:#fff}.adm .c-vazio{background:#fff4f1;border:1px solid #f0c7bd}.adm .cal-legenda .c-esp{background:#B5602E;border-radius:50%;width:9px;height:9px}
+  .adm .cal-legenda .c-fds{background:#f3efe8;border:1px solid #e6dcc6}.adm .c-pub{background:#3d8b4f}.adm .c-ag{background:#E1C66A}.adm .c-ras{border:2px dashed #b38a2e;background:#fff}.adm .c-vazio{background:#fff4f1;border:1px solid #f0c7bd}.adm .cal-legenda .c-esp{background:#B5602E;border-radius:50%;width:9px;height:9px}
   .adm .dev-auto{display:flex;flex-direction:column;gap:10px;background:#faf5ea;border:1px dashed #d8c9a6;border-radius:12px;padding:14px;margin:6px 0 18px}
   .adm .dev-auto .btn{align-self:flex-start;min-height:44px}
   .adm .dev-ia-res{font-size:14px;line-height:1.5;background:#fff;border-radius:10px;padding:12px 14px}
@@ -322,7 +323,7 @@
     <section class="equipe" data-sec="devocionais" hidden>
       <div class="cartao">
         <h2>Graça Diária</h2>
-        <p class="msg">Um devocional por dia útil (segunda a sexta), na versão <strong>NVT</strong> (Nova Versão Transformadora). O que está <strong>agendado</strong> aparece no site às <strong>6h</strong> do dia; o <strong>rascunho</strong> não aparece. Toque numa Graça Diária da lista para editar.</p>
+        <p class="msg">O compromisso é um devocional por dia útil (segunda a sexta); sábado e domingo são livres para uma <strong>postagem extra ✨</strong>. Na versão <strong>NVT</strong> (Nova Versão Transformadora). O que está <strong>agendado</strong> aparece no site às <strong>6h</strong> do dia; o <strong>rascunho</strong> não aparece. Toque numa Graça Diária da lista para editar.</p>
         <div class="dev-prog" data-dev-prog>
           <h3>Programados <span class="n" data-dev-prog-n></span></h3>
           <p class="dev-falta" data-dev-falta hidden></p>
@@ -331,10 +332,10 @@
         <div class="cal-dev" data-cal-dev>
           <div class="cal-cab"><button class="btn btn-borda btn-sm" type="button" data-cal-ant aria-label="Mês anterior">‹</button><b data-cal-mes></b><button class="btn btn-borda btn-sm" type="button" data-cal-prox aria-label="Próximo mês">›</button></div>
           <div class="cal-grade" data-cal-grade></div>
-          <p class="cal-legenda"><span class="c-pub"></span>Publicada <span class="c-ag"></span>Agendada <span class="c-ras"></span>Rascunho <span class="c-vazio"></span>Falta escrever <em style="font-style:normal;display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><span class="c-esp" style="margin:0"></span>Data especial</em></p>
+          <p class="cal-legenda"><span class="c-pub"></span>Publicada <span class="c-ag"></span>Agendada <span class="c-ras"></span>Rascunho <span class="c-vazio"></span>Falta escrever <span class="c-fds"></span>✨ Extra (sáb/dom, livre) <em style="font-style:normal;display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><span class="c-esp" style="margin:0"></span>Data especial</em></p>
           <div class="cal-esp" data-cal-esp hidden><h4>Datas especiais deste mês</h4><ul data-cal-esp-lista></ul></div>
         </div>
-        <button class="btn btn-preto btn-sm" type="button" data-dev-nova>✍️ Escrever nova Graça Diária</button>
+        <div class="linha-botoes"><button class="btn btn-preto btn-sm" type="button" data-dev-nova>✍️ Escrever nova Graça Diária</button><button class="btn btn-ouro btn-sm" type="button" data-dev-extra>✨ Postar extra (sáb/dom)</button></div>
         <h3 class="dev-sub-lista">Já publicadas e rascunhos antigos</h3>
         <div class="tabela" data-dev-lista></div>
       </div>

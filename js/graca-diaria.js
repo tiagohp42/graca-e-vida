@@ -402,10 +402,12 @@
       if ((x.gratidao || []).some(function (g) { return g && g.trim(); })) e.grato++;
       if ((x.grifos || []).length) e.grifos++;
     });
-    // Sequência: dias com Graça Diária publicada (sábado, domingo e dias sem devocional não quebram).
+    // Sequência: dias úteis com Graça Diária publicada (sábado, domingo e dias sem devocional não quebram).
+    // A postagem extra de sábado ou domingo é bônus: não conta nem quebra a sequência.
     // O mais recente pode estar pendente: ainda dá tempo de concluir.
-    for (var i = 0; i < publicados.length; i++) {
-      if ((dias[publicados[i]] || {}).feito) e.seq++;
+    var uteis = publicados.filter(function (d) { var w = partes(d).getUTCDay(); return w !== 0 && w !== 6; });
+    for (var i = 0; i < uteis.length; i++) {
+      if ((dias[uteis[i]] || {}).feito) e.seq++;
       else if (i === 0) continue;
       else break;
     }

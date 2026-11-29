@@ -301,3 +301,6 @@ CREATE TABLE IF NOT EXISTS pessoas_importacoes (
   feito_em    timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE pessoas ADD COLUMN IF NOT EXISTS importacao_id bigint REFERENCES pessoas_importacoes (id) ON DELETE SET NULL;
+
+-- 0008: sábado e domingo aceitam postagem extra da Graça Diária (a regra de só segunda a sexta acima deixa de existir)
+ALTER TABLE devocionais DROP CONSTRAINT IF EXISTS devocionais_data_check;

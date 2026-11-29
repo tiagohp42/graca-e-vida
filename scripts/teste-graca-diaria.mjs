@@ -44,7 +44,7 @@ ok(hojeOuUltimo.status === 200, "agenda o devocional do último dia útil");
 ok((await salvar(base("de amanhã", d.proximo_util, "agendado"))).status === 200, "agenda o do próximo dia útil");
 ok((await salvar(base("rascunho", ant.d, "rascunho"))).status === 200, "salva um rascunho num dia anterior");
 ok((await salvar(base("mais antigo", ant2.d, "agendado"))).status === 200, "agenda um mais antigo");
-ok((await salvar(base("sábado", d.sabado, "agendado"))).json?.erro === "fim-de-semana", "não aceita sábado/domingo");
+ok((await salvar(base("sábado", d.sabado, "agendado"))).status === 200, "aceita sábado como postagem extra");
 ok((await salvar(base("repetido", d.proximo_util, "agendado"))).status === 409, "não aceita dois no mesmo dia");
 ok((await salvar({ ...base("incompleto", d.proximo_util, "agendado"), versiculo: "" })).json?.erro === "faltam-dados", "exige versículo, título e reflexão");
 ok((await salvar({ ...base("quiz pela metade", d.proximo_util, "agendado"), quiz_pergunta: "Quem?", quiz_opcao_a: "X" })).json?.erro === "quiz-incompleto", "quiz pela metade não é aceito");

@@ -493,7 +493,7 @@ async function transmitir(topico: string, dia: string, chave: string, dados: Rec
   return res;
 }
 
-// Gatilho agendado da Neon (seg a sex, 6h de Brasília). A Neon remove cabeçalhos x-neon-* de pedidos públicos,
+// Gatilho agendado da Neon (todo dia, 6h de Brasília: seg a sex e as postagens extras do fim de semana). A Neon remove cabeçalhos x-neon-* de pedidos públicos,
 // então só um disparo de verdade passa pelo parseTriggerDelivery.
 app.post("/push/graca-diaria", async (c) => {
   const disparo = await parseTriggerDelivery(c.req.raw);
@@ -920,8 +920,7 @@ app.post("/admin/devocionais", podeDevocionais, async (c) => {
   const situacao = d.situacao === "agendado" ? "agendado" : "rascunho";
   if (!dia || !campos.titulo || !campos.versiculo_ref || !campos.versiculo || !campos.reflexao) return c.json({ ok: false, erro: "faltam-dados" }, 400);
   if (quiz.pergunta && (!quiz.a || !quiz.b || !quiz.c || !quiz.correta)) return c.json({ ok: false, erro: "quiz-incompleto" }, 400);
-  const dow = new Date(dia + "T12:00:00Z").getUTCDay();
-  if (dow === 0 || dow === 6) return c.json({ ok: false, erro: "fim-de-semana" }, 400);
+  // Seg a sex é o compromisso; sábado e domingo são aceitos como postagem extra (livre).
   const id = txt(d.id, 20);
   const valores = [dia, campos.titulo, campos.versiculo_ref, campos.versiculo, campos.reflexao, campos.oracao, campos.pergunta, campos.desafio, situacao, a.email,
     campos.leituras, quiz.pergunta, quiz.a, quiz.b, quiz.c, quiz.correta, quiz.explicacao, campos.tema, campos.autor];

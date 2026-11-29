@@ -395,7 +395,7 @@ setInterval(async () => {
   location.href = BASE;
 }, 60 * 1000);
 
-/* ---------- Graça Diária (devocionais de segunda a sexta) ---------- */
+/* ---------- Graça Diária (compromisso de segunda a sexta; sábado e domingo como postagem extra) ---------- */
 type Devocional = {
   id: string; data: string; titulo: string; versiculo_ref: string; versiculo: string; reflexao: string;
   oracao: string | null; pergunta: string | null; desafio: string | null; situacao: string; criado_por: string; atualizado_por: string | null;
@@ -424,7 +424,7 @@ async function carregarDevocionais() {
     const passados = devocionais.filter((v) => v.data < hojeSP).sort((a, b) => b.data.localeCompare(a.data));
     const linha = (v: Devocional) => {
       const [t, c] = situacaoDev(v);
-      return '<tr data-dev-dia="' + v.data + '" tabindex="0"' + (v.data === hojeSP ? ' class="hoje"' : "") + '><td data-rotulo="Dia">' + diaBonito(v.data) + (v.data === hojeSP ? " · hoje" : "") +
+      return '<tr data-dev-dia="' + v.data + '" tabindex="0"' + (v.data === hojeSP ? ' class="hoje"' : "") + '><td data-rotulo="Dia">' + diaBonito(v.data) + (v.data === hojeSP ? " · hoje" : "") + (ehFds(v.data) ? " ✨ extra" : "") +
         '</td><td data-rotulo="Situação"><span class="tag est-' + c + '">' + t + '</span></td><td data-rotulo="Título">' + esc(v.titulo) + "</td></tr>";
     };
     $("[data-dev-lista]").innerHTML = passados.length
@@ -440,7 +440,7 @@ async function carregarDevocionais() {
     $("[data-dev-prog-lista]").innerHTML = proximos.length
       ? proximos.map((v) => {
           const [t, c] = situacaoDev(v);
-          return '<li><button type="button" data-dev-dia="' + v.data + '"><span class="qd">' + diaBonito(v.data) + (v.data === hojeSP ? " · hoje" : "") +
+          return '<li><button type="button" data-dev-dia="' + v.data + '"><span class="qd">' + diaBonito(v.data) + (v.data === hojeSP ? " · hoje" : "") + (ehFds(v.data) ? " ✨" : "") +
             '</span><span class="tag est-' + c + '">' + t + '</span><span class="t">' + esc(v.titulo) + "</span></button></li>";
         }).join("")
       : '<li class="msg">Nenhuma Graça Diária programada. Toque em "Escrever nova Graça Diária" para agendar a próxima.</li>';
@@ -454,6 +454,13 @@ async function carregarDevocionais() {
   } catch { status.textContent = "Não conseguimos carregar a Graça Diária agora. Tente de novo."; }
 }
 $("[data-dev-nova]").addEventListener("click", () => preencherDev(""));
+// Postagem extra: o próximo sábado ou domingo (a partir de hoje) que ainda está livre
+function proximoFdsLivre(): string {
+  let d = hojeSP;
+  for (let i = 0; i < 60; i++, d = somaDias(d, 1)) if (ehFds(d) && !devocionais.some((v) => v.data === d)) return d;
+  return "";
+}
+$("[data-dev-extra]").addEventListener("click", () => preencherDev(proximoFdsLivre()));
 // Próximos dias úteis (a partir de hoje) que ainda não têm Graça Diária, até `n` dias
 function diasSemDevocional(n: number): string[] {
   const r: string[] = [];
@@ -470,7 +477,7 @@ $("[data-dev-prog]").addEventListener("click", (e) => {
   if (b) preencherDev(b.dataset.devDia || b.dataset.devEscrever!);
 });
 
-/* Calendário do mês: dias úteis coloridos pela situação; tocar num dia abre o formulário daquele dia */
+/* Calendário do mês: dias coloridos pela situação (fim de semana = postagem extra); tocar num dia abre o formulário */
 let mesCal = "";
 const MESES_CAL = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 async function pintarCalendario() {
@@ -486,10 +493,10 @@ async function pintarCalendario() {
   for (let i = 0; i < primeiro; i++) html += '<span class="cal-dia fora"></span>';
   for (let d = 1; d <= dias; d++) {
     const iso = mesCal + "-" + String(d).padStart(2, "0"), dow = (primeiro + d - 1) % 7, v = porDia.get(iso);
-    if (dow === 0 || dow === 6) { html += '<span class="cal-dia fds">' + d + "</span>"; continue; }
-    const cls = !v ? (iso >= hojeSP ? "vazio" : "") : v.situacao === "rascunho" ? "ras" : v.publicado ? "pub" : "ag";
+    const fds = dow === 0 || dow === 6;
+    const cls = (fds ? "fds " : "") + (!v ? (iso >= hojeSP && !fds ? "vazio" : "") : (v.situacao === "rascunho" ? "ras" : v.publicado ? "pub" : "ag") + (fds ? " extra" : ""));
     const esp = especiaisDoDia(iso);
-    const tip = (!v ? "Sem Graça Diária" : v.titulo + " (" + situacaoDev(v)[0] + ")") + esp.map((x) => " · " + x.nome).join("");
+    const tip = (!v ? (fds ? "Livre para postagem extra" : "Sem Graça Diária") : (fds ? "✨ Extra: " : "") + v.titulo + " (" + situacaoDev(v)[0] + ")") + esp.map((x) => " · " + x.nome).join("");
     html += '<button type="button" class="cal-dia ' + cls + (esp.length ? " esp" : "") + (iso === hojeSP ? " hoje" : "") + '" data-cal-dia="' + iso + '" title="' + esc(tip) + '" aria-label="' + esc(d + ": " + tip) + '">' + d + "</button>";
   }
   $("[data-cal-grade]").innerHTML = html;
@@ -604,19 +611,9 @@ const ehFds = (iso: string) => !!iso && (diaSemana(iso) === 0 || diaSemana(iso) 
 function avisoFds(dia: string) {
   const el = $("[data-dev-fds]");
   el.hidden = !ehFds(dia);
-  if (el.hidden) { el.textContent = ""; return; }
-  const sexta = paraDiaUtil(dia), segunda = paraDiaUtil(dia, true);
-  el.innerHTML = (diaSemana(dia) === 6 ? "Sábado" : "Domingo") + " não tem Graça Diária (só de segunda a sexta). Trocar para " +
-    '<button type="button" data-dev-trocar="' + sexta + '">' + diaCurto(sexta) + "</button> ou " +
-    '<button type="button" data-dev-trocar="' + segunda + '">' + diaCurto(segunda) + "</button>?";
+  el.textContent = el.hidden ? "" : "✨ Postagem extra: " + (diaSemana(dia) === 6 ? "sábado" : "domingo") +
+    " é livre (o compromisso é de segunda a sexta). Ela também vai ao ar às 6h e não conta para a sequência de leitura.";
 }
-$("[data-dev-fds]").addEventListener("click", (e) => {
-  const b = (e.target as HTMLElement).closest<HTMLElement>("[data-dev-trocar]");
-  if (!b) return;
-  const campo = formDev.elements.namedItem("data") as HTMLInputElement;
-  campo.value = b.dataset.devTrocar!;
-  campo.dispatchEvent(new Event("change"));
-});
 function msgDev(texto: string, ok = false) {
   const el = $("[data-dev-msg]");
   el.hidden = !texto; el.textContent = texto; el.classList.toggle("ok", ok);
@@ -662,7 +659,7 @@ $("[data-dev-lista]").addEventListener("keydown", (e) => {
 
 const ERROS_DEV: Record<string, string> = {
   "dia-ocupado": "Já existe uma Graça Diária nesse dia. Escolha outra data ou edite a que já existe.",
-  "fim-de-semana": "A Graça Diária é de segunda a sexta. Escolha um dia útil.",
+  "fim-de-semana": "O servidor ainda não aceita sábado e domingo. Tente de novo em alguns minutos.",
   "faltam-dados": "Preencha data, título, referência, versículo e reflexão.",
   "quiz-incompleto": "No Graça Quiz, preencha as 3 opções e escolha qual é a certa (ou deixe a pergunta vazia).",
 };
@@ -671,8 +668,7 @@ async function salvarDev(situacao: "rascunho" | "agendado") {
   const fd = new FormData(formDev);
   const dados: Record<string, unknown> = Object.fromEntries(fd.entries());
   dados.situacao = situacao;
-  if (ehFds(String(dados.data))) { msgDev(ERROS_DEV["fim-de-semana"]); avisoFds(String(dados.data)); return; }
-  if (situacao === "agendado" && !confirm("Agendar esta Graça Diária? Ela aparece no site em " + diaBonito(String(dados.data)).toLowerCase() + ", às 6h.")) return;
+  if (situacao === "agendado" && !confirm("Agendar esta " + (ehFds(String(dados.data)) ? "postagem extra" : "Graça Diária") + "? Ela aparece no site em " + diaBonito(String(dados.data)).toLowerCase() + ", às 6h.")) return;
   status.textContent = "Salvando…"; msgDev("");
   try {
     const { id } = await api("/admin/devocionais", { method: "POST", body: JSON.stringify(dados) });
