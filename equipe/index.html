@@ -86,6 +86,23 @@
   .adm table.cartoes tr.hoje{background:#fff8e6}
   .adm [data-form-dev] textarea{font-size:16px;line-height:1.6}
   .adm [data-form-dev] .dev-sub{font-size:1.1rem;margin:22px 0 10px}
+  .adm .cal-dev{margin:14px 0 16px;max-width:460px}
+  .adm .cal-cab{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+  .adm .cal-cab b{text-transform:capitalize}
+  .adm .cal-cab .btn{min-width:44px;min-height:40px}
+  .adm .cal-grade{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+  .adm .cal-grade .sem{font-size:11px;font-weight:700;text-align:center;color:#8a7d6c;padding:2px 0}
+  .adm .cal-dia{aspect-ratio:1;border-radius:8px;border:1px solid #e6dcc6;background:#fff;font:600 14px inherit;color:#3F362D;cursor:pointer;position:relative;padding:0}
+  .adm .cal-dia.fds{background:#f3efe8;color:#b3a894;cursor:default;border-color:transparent}
+  .adm .cal-dia.fora{visibility:hidden}
+  .adm .cal-dia.hoje{outline:2px solid #865F18;outline-offset:1px}
+  .adm .cal-dia.pub{background:#3d8b4f;border-color:#3d8b4f;color:#fff}
+  .adm .cal-dia.ag{background:#E1C66A;border-color:#cfae4a;color:#17120D}
+  .adm .cal-dia.ras{background:#fff;border:2px dashed #b38a2e}
+  .adm .cal-dia.vazio{background:#fff4f1;border-color:#f0c7bd;color:#9a3b2b}
+  .adm .cal-legenda{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-size:12px;color:#6b5f52;margin:8px 0 0}
+  .adm .cal-legenda span{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:-6px}
+  .adm .c-pub{background:#3d8b4f}.adm .c-ag{background:#E1C66A}.adm .c-ras{border:2px dashed #b38a2e;background:#fff}.adm .c-vazio{background:#fff4f1;border:1px solid #f0c7bd}
   .adm .dev-auto{display:flex;flex-direction:column;gap:10px;background:#faf5ea;border:1px dashed #d8c9a6;border-radius:12px;padding:14px;margin:6px 0 18px}
   .adm .dev-auto .btn{align-self:flex-start;min-height:44px}
   .adm .dev-ia-res{font-size:14px;line-height:1.5;background:#fff;border-radius:10px;padding:12px 14px}
@@ -211,7 +228,12 @@
     <section class="equipe" data-sec="devocionais" hidden>
       <div class="cartao">
         <h2>Graça Diária</h2>
-        <p class="msg">Um devocional por dia útil (segunda a sexta), na versão <strong>NVT</strong> (Nova Versão Transformadora). O que está <strong>agendado</strong> aparece no site à meia-noite do dia; o <strong>rascunho</strong> não aparece. Toque numa Graça Diária da lista para editar.</p>
+        <p class="msg">Um devocional por dia útil (segunda a sexta), na versão <strong>NVT</strong> (Nova Versão Transformadora). O que está <strong>agendado</strong> aparece no site às <strong>6h</strong> do dia; o <strong>rascunho</strong> não aparece. Toque numa Graça Diária da lista para editar.</p>
+        <div class="cal-dev" data-cal-dev>
+          <div class="cal-cab"><button class="btn btn-borda btn-sm" type="button" data-cal-ant aria-label="Mês anterior">‹</button><b data-cal-mes></b><button class="btn btn-borda btn-sm" type="button" data-cal-prox aria-label="Próximo mês">›</button></div>
+          <div class="cal-grade" data-cal-grade></div>
+          <p class="cal-legenda"><span class="c-pub"></span>Publicada <span class="c-ag"></span>Agendada <span class="c-ras"></span>Rascunho <span class="c-vazio"></span>Falta escrever</p>
+        </div>
         <button class="btn btn-preto btn-sm" type="button" data-dev-nova>✍️ Escrever nova Graça Diária</button>
         <div class="tabela" data-dev-lista></div>
       </div>
@@ -227,6 +249,8 @@
         <input type="hidden" name="id">
         <div class="grade">
           <div class="campo"><label class="lbl" for="dv-data">Dia *</label><input id="dv-data" name="data" type="date" required></div>
+          <div class="campo"><label class="lbl" for="dv-tema">Tema da semana</label><input id="dv-tema" name="tema" maxlength="60" list="temas-dev" placeholder="Escolha ou escreva"><datalist id="temas-dev"><option value="Escreve a visão"><option value="Família"><option value="Finanças e trabalho"><option value="Ministério e chamado"><option value="Vida pessoal e saúde"><option value="Natal"><option value="Virada"></datalist></div>
+          <div class="campo"><label class="lbl" for="dv-autor">Autor</label><input id="dv-autor" name="autor" maxlength="80" placeholder="Felipe Souza"></div>
           <div class="campo largo"><label class="lbl" for="dv-t">Título *</label><input id="dv-t" name="titulo" required maxlength="120" placeholder="Nova a cada manhã"></div>
           <div class="campo"><label class="lbl" for="dv-ref">Referência *</label><input id="dv-ref" name="versiculo_ref" required maxlength="80" placeholder="Lamentações 3:22-23"></div>
           <div class="campo largo"><label class="lbl" for="dv-v">Versículo (NVT) *</label><textarea id="dv-v" name="versiculo" required maxlength="1200" rows="3"></textarea></div>

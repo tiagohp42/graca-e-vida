@@ -615,3 +615,21 @@ body.menu-aberto .wa-flutuante{display:none}
 .pv-dev-dia{font-size:12px;font-weight:700;color:var(--ouro);text-transform:uppercase;letter-spacing:.06em}
 .pv-devs small{color:#CFC6B8}
 .pv-vazio{color:#CFC6B8}
+/* Graça Diária: tema/autor, WhatsApp e arquivo com filtro */
+.gd-meta{margin:-10px 0 18px;font-size:14px;font-weight:600;color:var(--ouro-escuro)}
+.gd-acoes .btn-wa{flex:1 1 220px;min-height:52px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.gd-filtros{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.gd-filtros[hidden]{display:none}
+.gd-filtro{border:1.5px solid var(--borda);background:#fff;color:var(--texto2);border-radius:999px;padding:0 14px;min-height:40px;font:600 14px var(--sans);cursor:pointer}
+.gd-filtro[aria-pressed="true"]{background:var(--preto);color:#fff;border-color:var(--preto)}
+.gd-mais{margin-top:10px;min-height:44px}
+.gd-mais[hidden]{display:none}
+/* Bloco "Graça Diária de hoje" na página inicial */
+.gd-home[hidden]{display:none}
+.gd-home-cartao{display:flex;flex-direction:column;gap:6px;max-width:760px;background:var(--preto);color:#fff;text-decoration:none;border-radius:18px;padding:22px 22px 20px;box-shadow:0 12px 30px rgba(23,18,13,.18);border:1px solid rgba(225,198,106,.35)}
+.gd-home-cartao:hover{border-color:var(--ouro)}
+.gd-home-rot{font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--ouro)}
+.gd-home-tit{font-family:var(--serif);font-size:clamp(26px,4vw,34px);line-height:1.15;font-weight:700}
+.gd-home-vers{font-family:var(--serif);font-style:italic;font-size:19px;line-height:1.4;color:#EDE5D9;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.gd-home-ref{font-size:13px;font-weight:700;color:#CFC6B8}
+.gd-home-ler{margin-top:6px;font-weight:800;color:var(--ouro)}

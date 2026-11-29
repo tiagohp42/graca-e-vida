@@ -258,8 +258,27 @@
     }).catch(function () {});
   }
 
+  /* ---------- Bloco "Graça Diária de hoje" na página inicial ---------- */
+  function gracaDiariaHome() {
+    var box = $("[data-gd-home]");
+    if (!box || !temApi) return;
+    fetch(API + "/?acao=devocional").then(function (r) { return r.json(); }).then(function (j) {
+      var v = j && j.devocional;
+      if (!v) return;
+      // Só mostra a de hoje (no fim de semana, a de sexta com outro rótulo)
+      var p = v.data.split("-"), dow = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay();
+      $("[data-gd-home-titulo]").textContent = v.titulo;
+      $("[data-gd-home-versiculo]").textContent = "“" + v.versiculo + "”";
+      $("[data-gd-home-ref]").textContent = v.versiculo_ref + (v.tema ? " · " + v.tema : "");
+      if (v.data !== j.hoje) $(".gd-home-rot", box).textContent = dow === 5 ? "☀️ Graça Diária de sexta" : "☀️ Última Graça Diária";
+      $("[data-gd-home-link]").href = "/devocional/" + (v.data === j.hoje ? "" : v.data + "/");
+      box.hidden = false;
+    }).catch(function () {});
+  }
+
   function inicio() {
     avisos();
+    gracaDiariaHome();
     var el = $("[data-proximo-culto]");
     if (el) {
       var at = function () {

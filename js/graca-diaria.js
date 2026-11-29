@@ -61,21 +61,52 @@
       else if (!pedido && v.data !== j.hoje && (dow === 0 || dow === 6)) { aviso.textContent = "Bom fim de semana! A próxima Graça Diária chega na segunda-feira. Enquanto isso, releia a de sexta. ☀️"; aviso.hidden = false; }
       document.title = v.titulo + " · Graça Diária · Comunidade Graça e Vida";
       montarExercicios(v, j);
-      // Dias anteriores
-      var lista = (j.recentes || []).filter(function (x) { return x.data !== v.data; }).slice(0, 7);
-      var ul = $("[data-gd-lista]"); ul.textContent = "";
-      lista.forEach(function (x) {
-        var li = document.createElement("li"), a = document.createElement("a");
-        a.href = "/devocional/" + x.data + "/";
-        var dia = document.createElement("span"); dia.className = "gd-ant-dia"; var dl = dataLonga(x.data); dia.textContent = dl.charAt(0).toUpperCase() + dl.slice(1);
-        var t = document.createElement("span"); t.className = "gd-ant-titulo"; t.textContent = x.titulo;
-        a.appendChild(dia); a.appendChild(t); li.appendChild(a); ul.appendChild(li);
-      });
-      $("[data-gd-anteriores]").hidden = lista.length === 0;
+      // Tema e autor
+      var meta = $("[data-gd-meta]"), partesMeta = [];
+      if (v.tema) partesMeta.push("Tema da semana: " + v.tema);
+      if (v.autor) partesMeta.push("Por " + v.autor);
+      meta.textContent = partesMeta.join(" · "); meta.hidden = !partesMeta.length;
+      // WhatsApp: título, versículo e link
+      var link = location.origin + "/devocional/" + v.data + "/";
+      var texto = "☀️ *Graça Diária · " + dataCurta(v.data) + "*\n*" + v.titulo + "*\n\n“" + v.versiculo + "” (" + v.versiculo_ref + ")\n\nLeia a reflexão completa: " + link;
+      $("[data-gd-whats]").href = "https://wa.me/?text=" + encodeURIComponent(texto);
+      // Dias anteriores, com filtro por tema
+      anteriores = (j.recentes || []).filter(function (x) { return x.data !== v.data; });
+      montarFiltros();
+      pintarAnteriores();
     }).catch(function () {
       estado.textContent = "Não conseguimos carregar a Graça Diária agora. Confira sua internet e tente de novo.";
     });
   }
+
+  /* ---------- arquivo dos dias anteriores (filtro por tema) ---------- */
+  var anteriores = [], filtroTema = "", mostrar = 7;
+  function montarFiltros() {
+    var temas = [];
+    anteriores.forEach(function (x) { if (x.tema && temas.indexOf(x.tema) < 0) temas.push(x.tema); });
+    var box = $("[data-gd-filtros]"); box.textContent = "";
+    box.hidden = temas.length < 2;
+    ["Todos"].concat(temas).forEach(function (t) {
+      var b = document.createElement("button"); b.type = "button"; b.className = "gd-filtro"; b.textContent = t;
+      b.setAttribute("aria-pressed", String((t === "Todos" ? "" : t) === filtroTema));
+      b.addEventListener("click", function () { filtroTema = t === "Todos" ? "" : t; mostrar = 7; montarFiltros(); pintarAnteriores(); });
+      box.appendChild(b);
+    });
+  }
+  function pintarAnteriores() {
+    var lista = anteriores.filter(function (x) { return !filtroTema || x.tema === filtroTema; });
+    var ul = $("[data-gd-lista]"); ul.textContent = "";
+    lista.slice(0, mostrar).forEach(function (x) {
+      var li = document.createElement("li"), a = document.createElement("a");
+      a.href = "/devocional/" + x.data + "/";
+      var dia = document.createElement("span"); dia.className = "gd-ant-dia"; var dl = dataLonga(x.data); dia.textContent = dl.charAt(0).toUpperCase() + dl.slice(1) + (x.tema ? " · " + x.tema : "");
+      var t = document.createElement("span"); t.className = "gd-ant-titulo"; t.textContent = x.titulo;
+      a.appendChild(dia); a.appendChild(t); li.appendChild(a); ul.appendChild(li);
+    });
+    $("[data-gd-mais]").hidden = lista.length <= mostrar;
+    $("[data-gd-anteriores]").hidden = anteriores.length === 0;
+  }
+  $("[data-gd-mais]").addEventListener("click", function () { mostrar += 14; pintarAnteriores(); });
 
   /* ---------- card do versículo para compartilhar ---------- */
   function quebrar(ctx, texto, largura) {

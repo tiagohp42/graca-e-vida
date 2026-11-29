@@ -307,11 +307,12 @@ function csv(rows: Record<string, unknown>[]): string {
 /* ---------- Graça Diária ---------- */
 const HOJE_SP = "(now() AT TIME ZONE 'America/Sao_Paulo')::date";
 // Publicado = agendado e já no dia (horário de Brasília). Usado em todo lugar que mostra devocional ao público.
-const SQL_PUBLICADO = `situacao = 'agendado' AND data <= ${HOJE_SP}`;
+const SQL_PUBLICADO = `situacao = 'agendado' AND (data < ${HOJE_SP} OR (data = ${HOJE_SP} AND (now() AT TIME ZONE 'America/Sao_Paulo')::time >= '06:00'))`;
 const SQL_DEVOCIONAL = `SELECT to_char(data, 'YYYY-MM-DD') AS data, titulo, versiculo_ref, versiculo, reflexao, oracao, pergunta, desafio,
-  leituras, quiz_pergunta, quiz_opcao_a, quiz_opcao_b, quiz_opcao_c, quiz_correta, quiz_explicacao FROM devocionais`;
+  leituras, quiz_pergunta, quiz_opcao_a, quiz_opcao_b, quiz_opcao_c, quiz_correta, quiz_explicacao, tema, autor FROM devocionais`;
 const SQL_DEVOCIONAL_ADMIN = `SELECT id::text, to_char(data, 'YYYY-MM-DD') AS data, titulo, versiculo_ref, versiculo, reflexao, oracao, pergunta, desafio,
-  leituras, quiz_pergunta, quiz_opcao_a, quiz_opcao_b, quiz_opcao_c, quiz_correta, quiz_explicacao,
+  leituras, quiz_pergunta, quiz_opcao_a, quiz_opcao_b, quiz_opcao_c, quiz_correta, quiz_explicacao, tema, autor,
+  (${SQL_PUBLICADO}) AS publicado,
   situacao, criado_por, atualizado_por, atualizado_em FROM devocionais`;
 
 /* ---------- eventos ---------- */
@@ -345,12 +346,12 @@ app.get("/", async (c) => {
     // Publicado = agendado e com data até hoje no horário de Brasília (o de amanhã não aparece antes da meia-noite).
     const pedido = data(c.req.query("data"));
     const { rows } = await pool.query(
-      `${SQL_DEVOCIONAL} WHERE situacao = 'agendado' AND data <= ${HOJE_SP} AND data <= COALESCE($1::date, ${HOJE_SP})
+      `${SQL_DEVOCIONAL} WHERE ${SQL_PUBLICADO} AND data <= COALESCE($1::date, ${HOJE_SP})
        ORDER BY data DESC LIMIT 1`, [pedido],
     );
     const recentes = await pool.query(
-      `SELECT to_char(data, 'YYYY-MM-DD') AS data, titulo FROM devocionais
-       WHERE situacao = 'agendado' AND data <= ${HOJE_SP} ORDER BY data DESC LIMIT 30`,
+      `SELECT to_char(data, 'YYYY-MM-DD') AS data, titulo, tema FROM devocionais
+       WHERE ${SQL_PUBLICADO} ORDER BY data DESC LIMIT 120`,
     );
     return c.json({ ok: true, devocional: rows[0] || null, hoje: (await pool.query(`SELECT to_char(${HOJE_SP}, 'YYYY-MM-DD') AS d`)).rows[0].d, recentes: recentes.rows });
   }
@@ -364,7 +365,7 @@ app.get("/", async (c) => {
     // Lista dos publicados num período (ex.: os devocionais da campanha), sem o texto completo
     const de = data(c.req.query("de")), ate = data(c.req.query("ate"));
     const { rows } = await pool.query(
-      `SELECT to_char(data, 'YYYY-MM-DD') AS data, titulo, versiculo_ref FROM devocionais
+      `SELECT to_char(data, 'YYYY-MM-DD') AS data, titulo, versiculo_ref, tema FROM devocionais
        WHERE ${SQL_PUBLICADO} AND ($1::date IS NULL OR data >= $1::date) AND ($2::date IS NULL OR data <= $2::date)
        ORDER BY data DESC LIMIT 60`, [de, ate]);
     return c.json({ ok: true, devocionais: rows });
@@ -904,7 +905,7 @@ app.post("/admin/devocionais", podeDevocionais, async (c) => {
   const campos = {
     titulo: txt(d.titulo, 120), versiculo_ref: txt(d.versiculo_ref, 80), versiculo: txt(d.versiculo, 1200),
     reflexao: txt(d.reflexao, 6000), oracao: txt(d.oracao, 1500) || null, pergunta: txt(d.pergunta, 400) || null, desafio: txt(d.desafio, 400) || null,
-    leituras: txt(d.leituras, 300) || null,
+    leituras: txt(d.leituras, 300) || null, tema: txt(d.tema, 60) || null, autor: txt(d.autor, 80) || null,
   };
   // Graça Quiz (opcional): com pergunta, precisa das 3 opções e da certa; sem pergunta, fica tudo vazio
   const quiz = {
@@ -920,21 +921,21 @@ app.post("/admin/devocionais", podeDevocionais, async (c) => {
   if (dow === 0 || dow === 6) return c.json({ ok: false, erro: "fim-de-semana" }, 400);
   const id = txt(d.id, 20);
   const valores = [dia, campos.titulo, campos.versiculo_ref, campos.versiculo, campos.reflexao, campos.oracao, campos.pergunta, campos.desafio, situacao, a.email,
-    campos.leituras, quiz.pergunta, quiz.a, quiz.b, quiz.c, quiz.correta, quiz.explicacao];
+    campos.leituras, quiz.pergunta, quiz.a, quiz.b, quiz.c, quiz.correta, quiz.explicacao, campos.tema, campos.autor];
   try {
     let linha: { id: string } | undefined;
     if (/^\d+$/.test(id)) {
       ({ rows: [linha] } = await pool.query(
         `UPDATE devocionais SET data=$1, titulo=$2, versiculo_ref=$3, versiculo=$4, reflexao=$5, oracao=$6, pergunta=$7, desafio=$8,
            situacao=$9, atualizado_por=$10, atualizado_em=now(), leituras=$11, quiz_pergunta=$12, quiz_opcao_a=$13, quiz_opcao_b=$14,
-           quiz_opcao_c=$15, quiz_correta=$16, quiz_explicacao=$17 WHERE id = $18 RETURNING id`, [...valores, id],
+           quiz_opcao_c=$15, quiz_correta=$16, quiz_explicacao=$17, tema=$18, autor=$19 WHERE id = $20 RETURNING id`, [...valores, id],
       ));
       if (!linha) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
     } else {
       ({ rows: [linha] } = await pool.query(
         `INSERT INTO devocionais (data, titulo, versiculo_ref, versiculo, reflexao, oracao, pergunta, desafio, situacao, criado_por,
-           leituras, quiz_pergunta, quiz_opcao_a, quiz_opcao_b, quiz_opcao_c, quiz_correta, quiz_explicacao)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`, valores,
+           leituras, quiz_pergunta, quiz_opcao_a, quiz_opcao_b, quiz_opcao_c, quiz_correta, quiz_explicacao, tema, autor)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`, valores,
       ));
     }
     await registrar(a, situacao === "agendado" ? "agendou Graça Diária" : "salvou rascunho da Graça Diária", campos.titulo, { data: dia, devocional: linha!.id });

@@ -386,10 +386,10 @@ type Devocional = {
   id: string; data: string; titulo: string; versiculo_ref: string; versiculo: string; reflexao: string;
   oracao: string | null; pergunta: string | null; desafio: string | null; situacao: string; criado_por: string; atualizado_por: string | null;
   leituras: string | null; quiz_pergunta: string | null; quiz_opcao_a: string | null; quiz_opcao_b: string | null; quiz_opcao_c: string | null;
-  quiz_correta: string | null; quiz_explicacao: string | null;
+  quiz_correta: string | null; quiz_explicacao: string | null; tema: string | null; autor: string | null; publicado: boolean;
 };
 const CAMPOS_DEV = ["titulo", "versiculo_ref", "versiculo", "reflexao", "oracao", "pergunta", "desafio", "leituras",
-  "quiz_pergunta", "quiz_opcao_a", "quiz_opcao_b", "quiz_opcao_c", "quiz_correta", "quiz_explicacao"] as const;
+  "quiz_pergunta", "quiz_opcao_a", "quiz_opcao_b", "quiz_opcao_c", "quiz_correta", "quiz_explicacao", "tema", "autor"] as const;
 const formDev = $<HTMLFormElement>("[data-form-dev]");
 let devocionais: Devocional[] = [];
 let hojeSP = "";
@@ -398,7 +398,7 @@ const diaBonito = (iso: string) => { const [a, m, d] = iso.split("-").map(Number
 function situacaoDev(v?: Devocional): [string, string] {
   if (!v) return ["Vazio", "vazio"];
   if (v.situacao === "rascunho") return ["Rascunho", "aguardando"];
-  return v.data <= hojeSP ? ["Publicado", "mural"] : ["Agendado", "privado"];
+  return v.publicado ? ["Publicado", "mural"] : ["Agendado (6h)", "privado"];
 }
 // Só os devocionais já escritos: primeiro os próximos (do mais perto ao mais longe), depois os que já passaram
 async function carregarDevocionais() {
@@ -418,10 +418,63 @@ async function carregarDevocionais() {
         [...proximos, ...passados].map(linha).join("") + "</tbody></table>"
       : vazio("Nenhuma Graça Diária escrita ainda. Toque em \"Escrever nova Graça Diária\" para começar.");
     const agendados = proximos.filter((v) => v.situacao === "agendado").length;
+    pintarCalendario();
     status.textContent = agendados ? agendados + (agendados === 1 ? " Graça Diária agendada" : " Graças Diárias agendadas") + " a partir de hoje." : "";
   } catch { status.textContent = "Não conseguimos carregar a Graça Diária agora. Tente de novo."; }
 }
 $("[data-dev-nova]").addEventListener("click", () => preencherDev(""));
+
+/* Calendário do mês: dias úteis coloridos pela situação; tocar num dia abre o formulário daquele dia */
+let mesCal = "";
+const MESES_CAL = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+async function pintarCalendario() {
+  if (!mesCal) mesCal = hojeSP.slice(0, 7);
+  const [a, m] = mesCal.split("-").map(Number);
+  $("[data-cal-mes]").textContent = MESES_CAL[m - 1] + " de " + a;
+  // Busca o mês inteiro (a lista principal só traz de 2 meses atrás até 1 ano à frente)
+  let doMes: Devocional[] = devocionais.filter((v) => v.data.startsWith(mesCal));
+  try { doMes = (await api("/admin/devocionais?mes=" + mesCal)).devocionais; } catch { /* usa o que já tem */ }
+  const porDia = new Map(doMes.map((v) => [v.data, v]));
+  const primeiro = new Date(Date.UTC(a, m - 1, 1)).getUTCDay(), dias = new Date(Date.UTC(a, m, 0)).getUTCDate();
+  let html = ["D", "S", "T", "Q", "Q", "S", "S"].map((d) => '<span class="sem">' + d + "</span>").join("");
+  for (let i = 0; i < primeiro; i++) html += '<span class="cal-dia fora"></span>';
+  for (let d = 1; d <= dias; d++) {
+    const iso = mesCal + "-" + String(d).padStart(2, "0"), dow = (primeiro + d - 1) % 7, v = porDia.get(iso);
+    if (dow === 0 || dow === 6) { html += '<span class="cal-dia fds">' + d + "</span>"; continue; }
+    const cls = !v ? (iso >= hojeSP ? "vazio" : "") : v.situacao === "rascunho" ? "ras" : v.publicado ? "pub" : "ag";
+    const tip = !v ? "Sem Graça Diária" : v.titulo + " (" + situacaoDev(v)[0] + ")";
+    html += '<button type="button" class="cal-dia ' + cls + (iso === hojeSP ? " hoje" : "") + '" data-cal-dia="' + iso + '" title="' + esc(tip) + '" aria-label="' + esc(d + ": " + tip) + '">' + d + "</button>";
+  }
+  $("[data-cal-grade]").innerHTML = html;
+}
+$("[data-cal-grade]").addEventListener("click", async (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>("[data-cal-dia]");
+  if (!b) return;
+  const dia = b.dataset.calDia!;
+  if (!devocionais.some((x) => x.data === dia)) {
+    try { const extra = (await api("/admin/devocionais?mes=" + dia.slice(0, 7))).devocionais as Devocional[]; extra.forEach((x) => { if (!devocionais.some((y) => y.id === x.id)) devocionais.push(x); }); } catch { /* segue */ }
+  }
+  preencherDev(dia);
+});
+const mudarMes = (n: number) => { const [a, m] = mesCal.split("-").map(Number); const d = new Date(Date.UTC(a, m - 1 + n, 1)); mesCal = d.toISOString().slice(0, 7); pintarCalendario(); };
+$("[data-cal-ant]").addEventListener("click", () => mudarMes(-1));
+$("[data-cal-prox]").addEventListener("click", () => mudarMes(1));
+
+// Tema sugerido pela data na campanha Projeto de Vida 2027 (dá para trocar)
+function temaSugerido(iso: string): string {
+  if (iso === "2026-12-25") return "Natal";
+  if (iso === "2026-12-31") return "Virada";
+  if (iso >= "2026-11-30" && iso <= "2026-12-04") return "Escreve a visão";
+  if (iso >= "2026-12-07" && iso <= "2026-12-11") return "Família";
+  if (iso >= "2026-12-14" && iso <= "2026-12-18") return "Finanças e trabalho";
+  if (iso >= "2026-12-21" && iso <= "2026-12-25") return "Ministério e chamado";
+  if (iso >= "2026-12-28" && iso <= "2026-12-31") return "Vida pessoal e saúde";
+  return "";
+}
+(formDev.elements.namedItem("data") as HTMLInputElement).addEventListener("change", (e) => {
+  const tema = formDev.elements.namedItem("tema") as HTMLInputElement, sug = temaSugerido((e.target as HTMLInputElement).value);
+  if (sug && !tema.value) tema.value = sug;
+});
 
 function preencherDev(dia: string) {
   const v = dia ? devocionais.find((x) => x.data === dia) : undefined;
@@ -431,6 +484,7 @@ function preencherDev(dia: string) {
   set("id", v?.id); set("data", dia);
   $("[data-dev-ia-res]").hidden = true;
   if (v) CAMPOS_DEV.forEach((k) => set(k, v[k]));
+  else { set("autor", "Felipe Souza"); set("tema", dia ? temaSugerido(dia) : ""); }
   $("[data-dev-titulo-form]").textContent = !dia ? "Escrever nova Graça Diária" : (v ? "Editar" : "Escrever") + " a Graça Diária de " + diaBonito(dia).toLowerCase();
   $("[data-dev-quem]").textContent = v ? "Escrito por " + v.criado_por + (v.atualizado_por ? " · última edição por " + v.atualizado_por : "") : "";
   $("[data-dev-excluir]").hidden = !v;
@@ -458,7 +512,7 @@ async function salvarDev(situacao: "rascunho" | "agendado") {
   const fd = new FormData(formDev);
   const dados: Record<string, unknown> = Object.fromEntries(fd.entries());
   dados.situacao = situacao;
-  if (situacao === "agendado" && !confirm("Agendar esta Graça Diária? Ela aparece no site em " + diaBonito(String(dados.data)).toLowerCase() + ", à meia-noite.")) return;
+  if (situacao === "agendado" && !confirm("Agendar esta Graça Diária? Ela aparece no site em " + diaBonito(String(dados.data)).toLowerCase() + ", às 6h.")) return;
   status.textContent = "Salvando…";
   try {
     const { id } = await api("/admin/devocionais", { method: "POST", body: JSON.stringify(dados) });
