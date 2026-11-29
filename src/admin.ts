@@ -430,7 +430,7 @@ const MESES_CAL = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "
 async function pintarCalendario() {
   if (!mesCal) mesCal = hojeSP.slice(0, 7);
   const [a, m] = mesCal.split("-").map(Number);
-  $("[data-cal-mes]").textContent = MESES_CAL[m - 1] + " de " + a;
+  $("[data-cal-mes]").textContent = MESES_CAL[m - 1].charAt(0).toUpperCase() + MESES_CAL[m - 1].slice(1) + " de " + a;
   // Busca o mês inteiro (a lista principal só traz de 2 meses atrás até 1 ano à frente)
   let doMes: Devocional[] = devocionais.filter((v) => v.data.startsWith(mesCal));
   try { doMes = (await api("/admin/devocionais?mes=" + mesCal)).devocionais; } catch { /* usa o que já tem */ }
@@ -442,11 +442,23 @@ async function pintarCalendario() {
     const iso = mesCal + "-" + String(d).padStart(2, "0"), dow = (primeiro + d - 1) % 7, v = porDia.get(iso);
     if (dow === 0 || dow === 6) { html += '<span class="cal-dia fds">' + d + "</span>"; continue; }
     const cls = !v ? (iso >= hojeSP ? "vazio" : "") : v.situacao === "rascunho" ? "ras" : v.publicado ? "pub" : "ag";
-    const tip = !v ? "Sem Graça Diária" : v.titulo + " (" + situacaoDev(v)[0] + ")";
-    html += '<button type="button" class="cal-dia ' + cls + (iso === hojeSP ? " hoje" : "") + '" data-cal-dia="' + iso + '" title="' + esc(tip) + '" aria-label="' + esc(d + ": " + tip) + '">' + d + "</button>";
+    const esp = especiaisDoDia(iso);
+    const tip = (!v ? "Sem Graça Diária" : v.titulo + " (" + situacaoDev(v)[0] + ")") + esp.map((x) => " · " + x.nome).join("");
+    html += '<button type="button" class="cal-dia ' + cls + (esp.length ? " esp" : "") + (iso === hojeSP ? " hoje" : "") + '" data-cal-dia="' + iso + '" title="' + esc(tip) + '" aria-label="' + esc(d + ": " + tip) + '">' + d + "</button>";
   }
   $("[data-cal-grade]").innerHTML = html;
+  // Datas especiais do mês, com a ideia e um atalho para escrever
+  const doMesEsp = datasEspeciais(a).filter((x) => x.dia.startsWith(mesCal));
+  $("[data-cal-esp]").hidden = !doMesEsp.length;
+  $("[data-cal-esp-lista]").innerHTML = doMesEsp.map((x) =>
+    '<li><span class="qd">' + diaCurto(x.dia) + '</span><span><b>' + esc(x.nome) + "</b>" + (x.quando !== x.dia ? " · " + diaCurto(x.quando) : "") + " · tema: " + esc(x.tema) + "</span>" +
+    '<span class="ideia">' + esc(x.ideia) + "</span>" +
+    (porDia.has(x.dia) ? "" : '<button type="button" data-cal-dia="' + x.dia + '">Escrever neste dia</button>') + "</li>").join("");
 }
+$("[data-cal-esp-lista]").addEventListener("click", (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>("[data-cal-dia]");
+  if (b) preencherDev(b.dataset.calDia!);
+});
 $("[data-cal-grade]").addEventListener("click", async (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>("[data-cal-dia]");
   if (!b) return;
@@ -471,9 +483,81 @@ function temaSugerido(iso: string): string {
   if (iso >= "2026-12-28" && iso <= "2026-12-31") return "Vida pessoal e saúde";
   return "";
 }
+/* Datas especiais do ano (cristãs e do calendário brasileiro), com sugestão de tema e de texto.
+   A Graça Diária sai de segunda a sexta: data no fim de semana vira sugestão para a sexta antes
+   (ou a segunda depois, no Advento, que começa no domingo). */
+type DataEspecial = { quando: string; dia: string; nome: string; tema: string; ideia: string };
+const isoUTC = (d: Date) => d.toISOString().slice(0, 10);
+const somaDias = (iso: string, n: number) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return isoUTC(d); };
+const diaSemana = (iso: string) => new Date(iso + "T12:00:00Z").getUTCDay();
+function pascoa(ano: number): string {
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return ano + "-" + String(mes).padStart(2, "0") + "-" + String(dia).padStart(2, "0");
+}
+function enesimo(ano: number, mes: number, semana: number, n: number): string {
+  const d = new Date(Date.UTC(ano, mes - 1, 1, 12)); let achados = 0;
+  while (true) { if (d.getUTCDay() === semana && ++achados === n) return isoUTC(d); d.setUTCDate(d.getUTCDate() + 1); }
+}
+const dd = (ano: number, mes: number, dia: number) => ano + "-" + String(mes).padStart(2, "0") + "-" + String(dia).padStart(2, "0");
+function paraDiaUtil(iso: string, depois = false): string {
+  const w = diaSemana(iso);
+  if (w === 6) return somaDias(iso, depois ? 2 : -1);
+  if (w === 0) return somaDias(iso, depois ? 1 : -2);
+  return iso;
+}
+const cacheEsp = new Map<number, DataEspecial[]>();
+function datasEspeciais(ano: number): DataEspecial[] {
+  if (cacheEsp.has(ano)) return cacheEsp.get(ano)!;
+  const P = pascoa(ano);
+  const natal = dd(ano, 12, 25), advento1 = somaDias(natal, -(diaSemana(natal) || 7) - 21);
+  const lista: [string, string, string, string, boolean?][] = [
+    [dd(ano, 1, 1), "Ano Novo", "Recomeço", "As misericórdias do Senhor se renovam cada manhã (Lamentações 3.22-23)."],
+    [dd(ano, 1, 6), "Dia de Reis", "Adoração", "Os magos viajaram para adorar Jesus (Mateus 2.1-11)."],
+    [somaDias(P, -47), "Carnaval", "Alegria verdadeira", "Na presença de Deus há plenitude de alegria (Salmo 16.11)."],
+    [dd(ano, 3, 8), "Dia Internacional da Mulher", "Mulheres de fé", "Mulheres que marcaram a Bíblia: Débora, Rute, Maria (Provérbios 31.30)."],
+    [somaDias(P, -2), "Sexta-feira da Paixão", "A cruz", "Ele foi ferido por nossas transgressões (Isaías 53.5)."],
+    [somaDias(P, 1), "Páscoa (segunda depois)", "Ressurreição", "Ele não está aqui, ressuscitou! (Mateus 28.6)."],
+    [enesimo(ano, 5, 0, 2), "Dia das Mães", "Mães", "Seus filhos se levantam e a chamam bem-aventurada (Provérbios 31.28)."],
+    [somaDias(P, 49), "Pentecostes", "Espírito Santo", "Todos ficaram cheios do Espírito Santo (Atos 2.1-4)."],
+    [enesimo(ano, 6, 0, 2), "Dia do Pastor", "Honrar quem cuida", "Obedeçam aos seus líderes, pois cuidam de vocês (Hebreus 13.17)."],
+    [dd(ano, 6, 12), "Dia dos Namorados", "Amor que permanece", "O amor é paciente, o amor é bondoso (1 Coríntios 13.4-7)."],
+    [enesimo(ano, 8, 0, 2), "Dia dos Pais", "Pais", "O pai que corre ao encontro do filho (Lucas 15.20)."],
+    [dd(ano, 9, 1), "Setembro Amarelo", "Vida e esperança", "Por que estás abatida, ó minha alma? Espera em Deus (Salmo 42.11). Lembrar: CVV 188."],
+    [dd(ano, 9, 7), "Independência do Brasil", "Orar pelo Brasil", "Orem pelas autoridades, para termos uma vida tranquila (1 Timóteo 2.1-2)."],
+    [dd(ano, 10, 12), "Dia das Crianças", "Crianças", "Deixem vir a mim as crianças (Marcos 10.14)."],
+    [dd(ano, 10, 31), "Dia da Reforma Protestante", "Somente pela graça", "Pela graça vocês são salvos, por meio da fé (Efésios 2.8-9)."],
+    [dd(ano, 11, 2), "Finados", "Esperança eterna", "Eu sou a ressurreição e a vida (João 11.25)."],
+    [enesimo(ano, 11, 4, 4), "Dia de Ação de Graças", "Gratidão", "Em tudo deem graças (1 Tessalonicenses 5.18)."],
+    [dd(ano, 11, 30), "Dia Nacional do Evangélico", "Luz do mundo", "Vocês são a luz do mundo (Mateus 5.14-16)."],
+    [advento1, "1º domingo do Advento", "Advento · Esperança", "O povo que andava em trevas viu uma grande luz (Isaías 9.2).", true],
+    [somaDias(advento1, 7), "2º domingo do Advento", "Advento · Paz", "Ele será chamado Príncipe da Paz (Isaías 9.6).", true],
+    [enesimo(ano, 12, 0, 2), "Dia da Bíblia", "A Palavra", "Lâmpada para os meus pés é a tua palavra (Salmo 119.105)."],
+    [somaDias(advento1, 14), "3º domingo do Advento", "Advento · Alegria", "Eis que vos trago boas-novas de grande alegria (Lucas 2.10).", true],
+    [somaDias(advento1, 21), "4º domingo do Advento", "Advento · Amor", "Deus amou o mundo de tal maneira (João 3.16).", true],
+    [natal, "Natal", "Natal", "O Verbo se fez carne e habitou entre nós (João 1.14)."],
+    [dd(ano, 12, 31), "Virada do ano", "Gratidão pelo ano", "Bendize, ó minha alma, ao Senhor (Salmo 103.2)."],
+  ];
+  const r = lista.map(([quando, nome, tema, ideia, depois]) => ({ quando, dia: paraDiaUtil(quando, !!depois), nome, tema, ideia }))
+    .sort((a, b) => a.dia.localeCompare(b.dia));
+  cacheEsp.set(ano, r);
+  return r;
+}
+const especiaisDoDia = (iso: string) => iso ? datasEspeciais(+iso.slice(0, 4)).filter((x) => x.dia === iso) : [];
+const diaCurto = (iso: string) => { const d = new Date(iso + "T12:00:00Z"); return ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][d.getUTCDay()] + " " + d.getUTCDate() + "/" + (d.getUTCMonth() + 1); };
+function dicaSazonal(iso: string) {
+  const el = $("[data-dev-sazonal]"), esp = especiaisDoDia(iso);
+  el.hidden = !esp.length;
+  el.textContent = esp.map((x) => "Data especial: " + x.nome + (x.quando !== x.dia ? " (" + diaCurto(x.quando) + ")" : "") + ". Ideia: " + x.ideia).join(" ");
+}
+const temaDoDia = (iso: string) => temaSugerido(iso) || (especiaisDoDia(iso)[0]?.tema ?? "");
+
 (formDev.elements.namedItem("data") as HTMLInputElement).addEventListener("change", (e) => {
-  const tema = formDev.elements.namedItem("tema") as HTMLInputElement, sug = temaSugerido((e.target as HTMLInputElement).value);
+  const dia = (e.target as HTMLInputElement).value;
+  const tema = formDev.elements.namedItem("tema") as HTMLInputElement, sug = temaDoDia(dia);
   if (sug && !tema.value) tema.value = sug;
+  dicaSazonal(dia);
 });
 
 function preencherDev(dia: string) {
@@ -484,7 +568,8 @@ function preencherDev(dia: string) {
   set("id", v?.id); set("data", dia);
   $("[data-dev-ia-res]").hidden = true;
   if (v) CAMPOS_DEV.forEach((k) => set(k, v[k]));
-  else { set("autor", "Felipe Souza"); set("tema", dia ? temaSugerido(dia) : ""); }
+  else { set("autor", "Felipe Souza"); set("tema", dia ? temaDoDia(dia) : ""); }
+  dicaSazonal(dia);
   $("[data-dev-titulo-form]").textContent = !dia ? "Escrever nova Graça Diária" : (v ? "Editar" : "Escrever") + " a Graça Diária de " + diaBonito(dia).toLowerCase();
   $("[data-dev-quem]").textContent = v ? "Escrito por " + v.criado_por + (v.atualizado_por ? " · última edição por " + v.atualizado_por : "") : "";
   $("[data-dev-excluir]").hidden = !v;
