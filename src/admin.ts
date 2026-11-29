@@ -171,7 +171,7 @@ async function api(caminho: string, init: RequestInit = {}) {
     headers: { "Content-Type": "application/json", ...(init.headers || {}), Authorization: "Bearer " + token },
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.ok === false) throw Object.assign(new Error(j.erro || "falha"), { status: r.status });
+  if (!r.ok || j.ok === false) throw Object.assign(new Error(j.erro || "falha"), { status: r.status, detalhe: j.detalhe || "" });
   return j;
 }
 
@@ -498,7 +498,13 @@ $("[data-dev-preencher]").addEventListener("click", async () => {
       lista("Confira antes de agendar", campos.avisos || [], "aviso-ia") + lista("O que foi corrigido", campos.correcoes || []);
     (f.namedItem("titulo") as HTMLInputElement).scrollIntoView({ behavior: "smooth", block: "center" });
   } catch (x) {
-    res.textContent = ERROS_IA[(x as Error).message] || ERROS_IA["ia-falhou"];
+    const e = x as Error & { status?: number; detalhe?: string };
+    res.textContent = ERROS_IA[e.message] || ERROS_IA["ia-falhou"];
+    // Detalhe técnico em letra pequena, para saber o que aconteceu (ex.: qual provedor caiu)
+    const info = document.createElement("small");
+    info.style.cssText = "display:block;margin-top:6px;color:#6b5f52";
+    info.textContent = "Detalhe: " + (e.detalhe || e.message) + (e.status ? " (código " + e.status + ")" : "");
+    res.appendChild(info);
   } finally {
     botao.disabled = false; botao.textContent = "✨ Preencher automaticamente";
   }

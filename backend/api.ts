@@ -595,6 +595,7 @@ function pausar(p: Provedor, status: number, detalhe: string) {
     : [MIN, "resposta inválida"];
   pausas.set(p.nome, { ate: Date.now() + ms, motivo });
   console.error(`IA ${p.nome} em pausa (${motivo}, ${status}): ${detalhe.slice(0, 300)}`);
+  return `${p.nome}: ${motivo}`;
 }
 // Pega o JSON da resposta, mesmo que venha dentro de ```json ... ``` ou com texto em volta
 function extrairJson(t: string): unknown {
@@ -610,7 +611,9 @@ async function chamarIA<T>(system: string, usuario: string, schema: z.ZodType<T>
   const fila = [...PROVEDORES.slice(inicio), ...PROVEDORES.slice(0, inicio)];
   const agora = Date.now();
   fila.sort((a, b) => Number((pausas.get(a.nome)?.ate ?? 0) > agora) - Number((pausas.get(b.nome)?.ate ?? 0) > agora));
+  const falhas: string[] = [];
   for (const p of fila) {
+    console.log(`IA tentando ${p.nome} (${p.modelo})`);
     try {
       const r = await fetch(p.url, {
         method: "POST",
@@ -626,19 +629,19 @@ async function chamarIA<T>(system: string, usuario: string, schema: z.ZodType<T>
         }),
       });
       const corpo = await r.text();
-      if (!r.ok) { pausar(p, r.status, corpo); continue; }
+      if (!r.ok) { falhas.push(pausar(p, r.status, corpo)); continue; }
       const j = JSON.parse(corpo) as { choices?: { message?: { content?: string } }[]; error?: { code?: number; message?: string } };
       const texto = j.choices?.[0]?.message?.content;
-      if (!texto) { pausar(p, Number(j.error?.code) || 500, corpo); continue; }
+      if (!texto) { falhas.push(pausar(p, Number(j.error?.code) || 500, corpo)); continue; }
       const ok = schema.safeParse(extrairJson(texto));
-      if (!ok.success) { pausar(p, 200, "JSON fora do formato: " + ok.error.message); continue; }
+      if (!ok.success) { falhas.push(pausar(p, 200, "JSON fora do formato: " + ok.error.message)); continue; }
       pausas.delete(p.nome);
       return { dados: ok.data, provedor: p.nome, modelo: p.modelo };
     } catch (e) {
-      pausar(p, 0, String(e));
+      falhas.push(pausar(p, 0, String(e)));
     }
   }
-  throw new Error("ia-falhou");
+  throw Object.assign(new Error("ia-falhou"), { detalhe: falhas.join("; ") });
 }
 
 /* Preenchimento automático: o Felipe cola o texto e a IA separa os campos, corrige o português
@@ -693,6 +696,7 @@ app.post("/admin/devocionais/preencher", podeDevocionais, async (c) => {
   const { rows: [uso] } = await pool.query(
     "SELECT count(*)::int AS n FROM atividades WHERE user_id = $1 AND acao = 'usou o preenchimento automático' AND quando > now() - interval '1 day'", [a.id]);
   if (uso.n >= 30) return c.json({ ok: false, erro: "limite-ia" }, 429);
+  console.log(`preencher: pedido de ${a.email} (${t.length} caracteres)`);
   try {
     const r = await chamarIA(PROMPT_PREENCHER, "Texto do Felipe:\n\n<texto>\n" + t + "\n</texto>", PreenchimentoSchema);
     // Embaralha as opções do quiz para a resposta certa não cair sempre na mesma letra
@@ -702,8 +706,10 @@ app.post("/admin/devocionais/preencher", podeDevocionais, async (c) => {
     letras.forEach((l, i) => { d[`quiz_opcao_${l}`] = opcoes[i].txt; if (opcoes[i].certa) d.quiz_correta = l; });
     await registrar(a, "usou o preenchimento automático", r.dados.titulo || null, { provedor: r.provedor, modelo: r.modelo });
     return c.json({ ok: true, campos: r.dados, provedor: r.provedor });
-  } catch {
-    return c.json({ ok: false, erro: "ia-falhou" }, 502);
+  } catch (e) {
+    const detalhe = (e as { detalhe?: string }).detalhe || "";
+    console.error("preencher falhou:", detalhe || String(e));
+    return c.json({ ok: false, erro: "ia-falhou", detalhe }, 502);
   }
 });
 
