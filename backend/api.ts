@@ -574,16 +574,15 @@ type Provedor = { nome: string; url: string; chave: string; modelo: string; json
 const PROVEDORES: Provedor[] = [
   {
     nome: "OpenRouter", url: "https://openrouter.ai/api/v1/chat/completions", chave: process.env.OPENROUTER_API_KEY || "",
-    modelo: process.env.OPENROUTER_MODEL || "anthropic/claude-sonnet-5.5", json: true,
+    modelo: process.env.OPENROUTER_MODEL || "baidu/ernie-5.5-flash-preview:free", json: true,
     cabecalhos: { "HTTP-Referer": "https://www.gracaevida.com", "X-Title": "Graca Diaria" },
   },
   {
     nome: "NVIDIA", url: "https://integrate.api.nvidia.com/v1/chat/completions", chave: process.env.NVIDIA_API_KEY || "",
-    modelo: process.env.NVIDIA_MODEL || "mistralai/mistral-large-4-1t-a52b", json: false,
+    modelo: process.env.NVIDIA_MODEL || "nvidia/nemotron-3-ultra-550b-a55b", json: false,
   },
 ].filter((p) => p.chave);
 const pausas = new Map<string, { ate: number; motivo: string }>();
-let vezIA = 0;
 const MIN = 60_000;
 // Quanto tempo a chave fica de lado, conforme o erro
 function pausar(p: Provedor, status: number, detalhe: string) {
@@ -605,8 +604,9 @@ function extrairJson(t: string): unknown {
 }
 async function chamarIA<T>(system: string, usuario: string, schema: z.ZodType<T>): Promise<{ dados: T; provedor: string; modelo: string }> {
   if (!PROVEDORES.length) throw Object.assign(new Error("ia-sem-chave"), { semChave: true });
-  // Revezamento: cada pedido começa por uma chave diferente; as que estão em pausa vão para o fim da fila
-  const inicio = vezIA++ % PROVEDORES.length;
+  // Revezamento: cada pedido começa por uma chave sorteada (divide o uso mesmo com várias cópias do servidor);
+  // as que estão em pausa vão para o fim da fila
+  const inicio = Math.floor(Math.random() * PROVEDORES.length);
   const fila = [...PROVEDORES.slice(inicio), ...PROVEDORES.slice(0, inicio)];
   const agora = Date.now();
   fila.sort((a, b) => Number((pausas.get(a.nome)?.ate ?? 0) > agora) - Number((pausas.get(b.nome)?.ate ?? 0) > agora));
@@ -618,7 +618,8 @@ async function chamarIA<T>(system: string, usuario: string, schema: z.ZodType<T>
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${p.chave}`, ...(p.cabecalhos || {}) },
         body: JSON.stringify({
           model: p.modelo,
-          max_tokens: 8000,
+          // Folga para os modelos que "pensam" antes de responder (nos gratuitos isso não custa nada)
+          max_tokens: Number(process.env.IA_MAX_TOKENS) || 10000,
           temperature: 0.4,
           messages: [{ role: "system", content: system }, { role: "user", content: usuario }],
           ...(p.json ? { response_format: { type: "json_object" } } : {}),
@@ -694,6 +695,11 @@ app.post("/admin/devocionais/preencher", podeDevocionais, async (c) => {
   if (uso.n >= 30) return c.json({ ok: false, erro: "limite-ia" }, 429);
   try {
     const r = await chamarIA(PROMPT_PREENCHER, "Texto do Felipe:\n\n<texto>\n" + t + "\n</texto>", PreenchimentoSchema);
+    // Embaralha as opções do quiz para a resposta certa não cair sempre na mesma letra
+    const d = r.dados, letras = ["a", "b", "c"] as const;
+    const opcoes = letras.map((l) => ({ txt: d[`quiz_opcao_${l}`], certa: l === d.quiz_correta }));
+    for (let i = opcoes.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [opcoes[i], opcoes[k]] = [opcoes[k], opcoes[i]]; }
+    letras.forEach((l, i) => { d[`quiz_opcao_${l}`] = opcoes[i].txt; if (opcoes[i].certa) d.quiz_correta = l; });
     await registrar(a, "usou o preenchimento automático", r.dados.titulo || null, { provedor: r.provedor, modelo: r.modelo });
     return c.json({ ok: true, campos: r.dados, provedor: r.provedor });
   } catch {

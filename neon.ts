@@ -21,7 +21,7 @@ export default defineConfig({
         AUTH_COOKIE_SECRET: process.env.AUTH_COOKIE_SECRET!,
         // Preenchimento automático da Graça Diária: OpenRouter e NVIDIA (uma reveza com a outra e cobre se a outra cair).
         // Sem nenhuma chave, o botão avisa que não está configurado. Os *_MODEL são opcionais.
-        ...Object.fromEntries(["OPENROUTER_API_KEY", "OPENROUTER_MODEL", "NVIDIA_API_KEY", "NVIDIA_MODEL"]
+        ...Object.fromEntries(["OPENROUTER_API_KEY", "OPENROUTER_MODEL", "NVIDIA_API_KEY", "NVIDIA_MODEL", "IA_MAX_TOKENS"]
           .filter((k) => process.env[k]).map((k) => [k, process.env[k]!])),
         // Só nas branches de teste (Preview da Vercel); em produção fica vazio
         ...(process.env.ORIGENS_EXTRA ? { ORIGENS_EXTRA: process.env.ORIGENS_EXTRA } : {}),
