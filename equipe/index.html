@@ -166,6 +166,9 @@
   .tag.sit-afastado,dialog.ficha .tag.sit-afastado{background:#fbe3d6;color:#8a3b12}
   .tag.sit-transferido,.tag.sit-falecido,dialog.ficha .tag.sit-transferido,dialog.ficha .tag.sit-falecido{background:#ececec;color:#4a4a4a}
   .adm td.zap{white-space:nowrap}
+  .adm-cab .cab-acoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+  .adm .aniv-dias{display:flex;gap:6px;flex-wrap:wrap}
+  .adm .aniv-dias .btn[aria-pressed="true"]{background:#17120D;color:#fff;border-color:#17120D}
   .adm .aniv{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
   .adm .aniv li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid #eee4d2;border-radius:10px}
   .adm .aniv .qd{font-weight:700;color:#865F18;min-width:92px;font-variant-numeric:tabular-nums}
@@ -216,12 +219,12 @@
 <header class="adm-cab">
   <div class="in">
     <a href="/"><img src="/img/logo.png" alt="Comunidade Graça e Vida · voltar ao site"></a>
-    <button class="btn btn-claro btn-sm" type="button" data-sair hidden>Sair</button>
+    <div class="cab-acoes"><a class="btn btn-claro btn-sm" data-trocar-area hidden href="/gestao/">Gestão da igreja</a><button class="btn btn-claro btn-sm" type="button" data-sair hidden>Sair</button></div>
   </div>
 </header>
 <main class="adm">
   <div class="titulo so-login" data-titulo>
-    <h1>Painel do ministério</h1>
+    <h1 data-area-titulo>Painel do ministério</h1>
     <p class="msg" data-quem>Carregando…</p>
   </div>
 
@@ -291,12 +294,20 @@
       <nav class="paginacao" data-paginacao aria-label="Páginas" hidden></nav>
     </section>
 
-    <!-- Pessoas e famílias (gestão: Super e Admin) -->
-    <section class="equipe" data-sec="pessoas" hidden>
+    <!-- Gestão da igreja (/gestao/, Super e Admin): aniversariantes -->
+    <section class="equipe" data-sec="aniversariantes" hidden>
       <div class="cartao">
-        <h2>Aniversariantes dos próximos 7 dias</h2>
+        <div class="pes-topo">
+          <h2 data-aniv-titulo>Aniversariantes dos próximos 7 dias</h2>
+          <div class="aniv-dias" role="group" aria-label="Período"><button class="btn btn-borda btn-sm" type="button" data-aniv-dias="7">7 dias</button><button class="btn btn-borda btn-sm" type="button" data-aniv-dias="15">15 dias</button><button class="btn btn-borda btn-sm" type="button" data-aniv-dias="30">30 dias</button></div>
+        </div>
+        <p class="msg">Nascimento, casamento e batismo de quem está em Pessoas. O botão abre o WhatsApp com a mensagem pronta; quem envia é você.</p>
         <div data-aniv><p class="msg">Carregando…</p></div>
       </div>
+    </section>
+
+    <!-- Gestão da igreja (/gestao/, Super e Admin): pessoas e famílias -->
+    <section class="equipe" data-sec="pessoas" hidden>
       <div class="cartao">
         <div class="pes-topo">
           <h2>Pessoas</h2>

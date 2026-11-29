@@ -29,7 +29,16 @@
       "dest": "/devocional/index.html"
     },
     {
-      "src": "/equipe/(pedidos|visitantes|inscricoes|pessoas|graca-diaria|eventos|avisos|usuarios|historico)(/[0-9]*)?/?",
+      "src": "/equipe/pessoas(/.*)?",
+      "status": 308,
+      "headers": { "Location": "/gestao/pessoas$1" }
+    },
+    {
+      "src": "/equipe/(pedidos|visitantes|inscricoes|graca-diaria|eventos|avisos|usuarios|historico)(/[0-9]*)?/?",
+      "dest": "/equipe/index.html"
+    },
+    {
+      "src": "/gestao(/(pessoas|aniversariantes)(/[0-9]*)?)?/?",
       "dest": "/equipe/index.html"
     },
     {

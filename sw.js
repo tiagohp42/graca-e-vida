@@ -66,7 +66,7 @@ self.addEventListener("fetch", function (e) {
   }
   if (url.origin !== self.location.origin) return;
   // Painel da equipe, login e área antiga: sempre direto na internet
-  if (/^\/(equipe|admin|api)(\/|$)/.test(url.pathname)) return;
+  if (/^\/(equipe|gestao|admin|api)(\/|$)/.test(url.pathname)) return;
 
   if (req.mode === "navigate") {
     // Páginas: a chave ignora parâmetros como ?origem=app

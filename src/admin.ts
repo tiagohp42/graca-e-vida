@@ -1,4 +1,5 @@
-/* Painel do ministério (/equipe/): login (Neon Auth) + cadastros, eventos, usuários e histórico vindos da API.
+/* Painel do ministério (/equipe/) e Gestão da igreja (/gestao/): mesma página, mesmo login (Neon Auth);
+   cada endereço mostra só o seu menu. Cadastros, eventos, usuários, pessoas e histórico vêm da API.
    Gerado em js/admin.js por `npm run build`. */
 import { createAuthClient, type VanillaBetterAuthClient } from "@neon/auth";
 
@@ -35,16 +36,18 @@ const NIVEL: Record<string, string> = {
   tesouraria: "Tesouraria", lider: "Líder de célula", midia: "Mídia", conteudo: "Conteúdo (Graça Diária)",
 };
 const ABAS: Record<string, string> = {
-  oracao: "Pedidos de oração", visitantes: "Visitantes", inscricoes: "Inscrições", pessoas: "Pessoas",
+  oracao: "Pedidos de oração", visitantes: "Visitantes", inscricoes: "Inscrições", pessoas: "Pessoas", aniversariantes: "Aniversariantes",
   devocionais: "Graça Diária", eventos: "Eventos", avisos: "Recados da igreja", equipe: "Usuários", historico: "Histórico",
 };
 
-/* ---------- endereços: /equipe/<aba>/<id> (links diretos para notificações e app) ---------- */
-const BASE = "/equipe/";
-const SLUG: Record<string, string> = { oracao: "pedidos", visitantes: "visitantes", inscricoes: "inscricoes", pessoas: "pessoas", eventos: "eventos", avisos: "avisos", devocionais: "graca-diaria", equipe: "usuarios", historico: "historico" };
+/* ---------- endereços: /equipe/<aba>/<id> e /gestao/<aba>/<id> (links diretos para notificações e app) ---------- */
+// Gestão da igreja (pessoas, famílias e, depois, escala, financeiro e relatórios) tem endereço e menu próprios
+const GESTAO = /^\/gestao(\/|$)/.test(location.pathname);
+const BASE = GESTAO ? "/gestao/" : "/equipe/";
+const SLUG: Record<string, string> = { oracao: "pedidos", visitantes: "visitantes", inscricoes: "inscricoes", pessoas: "pessoas", aniversariantes: "aniversariantes", eventos: "eventos", avisos: "avisos", devocionais: "graca-diaria", equipe: "usuarios", historico: "historico" };
 const DO_SLUG: Record<string, string> = Object.fromEntries(Object.entries(SLUG).map(([k, v]) => [v, k]));
 function lerRota(): { aba?: string; id?: string } {
-  const m = location.pathname.match(/\/equipe\/([a-z-]+)(?:\/(\d+))?/);
+  const m = location.pathname.match(/\/(?:equipe|gestao)\/([a-z-]+)(?:\/(\d+))?/);
   return m ? { aba: DO_SLUG[m[1]], id: m[2] } : {};
 }
 function marcarRota(a: string, id?: string, trocar = false) {
@@ -184,10 +187,17 @@ async function naConta(p: Res) {
 /* ---------- abas ---------- */
 function abasPermitidas(): string[] {
   const p = eu!.perm;
-  return [...p.tabelas, ...(p.pessoas ? ["pessoas"] : []), ...(p.devocionais ? ["devocionais"] : []), ...(p.eventos ? ["eventos", "avisos"] : []), ...(p.usuarios ? ["equipe"] : []), "historico"];
+  if (GESTAO) return p.pessoas ? ["pessoas", "aniversariantes"] : [];
+  return [...p.tabelas, ...(p.devocionais ? ["devocionais"] : []), ...(p.eventos ? ["eventos", "avisos"] : []), ...(p.usuarios ? ["equipe"] : []), "historico"];
 }
 function montarAbas() {
   const lista = abasPermitidas();
+  if (!lista.length) {
+    document.querySelectorAll<HTMLElement>("[data-sec]").forEach((s) => { s.hidden = true; });
+    $("[data-abas]").innerHTML = "";
+    status.textContent = GESTAO ? "Sua conta não tem acesso à Gestão da igreja. Use o Painel do ministério." : "Sua conta não tem nenhuma área liberada.";
+    return;
+  }
   $("[data-abas]").innerHTML = lista.map((a) =>
     '<button class="btn btn-borda btn-sm" type="button" data-aba="' + a + '" aria-pressed="false">' + ABAS[a] + "</button>").join("");
   const r = lerRota();
@@ -211,7 +221,8 @@ function abrir(nova: string, id?: string, trocarUrl = false) {
     if (id) abrirFicha(id);
     return;
   }
-  if (aba === "pessoas") { if (mudou) { formPes.reset(); pagPes = 1; } carregarPessoas(); carregarAniversariantes(); if (id) abrirPessoa(id); return; }
+  if (aba === "pessoas") { if (mudou) { formPes.reset(); pagPes = 1; } carregarPessoas(); if (id) abrirPessoa(id); return; }
+  if (aba === "aniversariantes") return carregarAniversariantes();
   if (aba === "devocionais") { formDev.hidden = true; return carregarDevocionais(); }
   if (aba === "eventos") return carregarEventos();
   if (aba === "avisos") return carregarAvisos();
@@ -358,9 +369,8 @@ ficha.addEventListener("click", async (e) => {
     pp.disabled = true;
     try {
       const j = await api("/admin/pessoas/do-visitante/" + pp.dataset.paraPessoas, { method: "POST" });
-      fecharFicha();
-      abrir("pessoas", j.id);
-      status.textContent = j.existia ? "Esta pessoa já estava em Pessoas." : "Cadastro criado em Pessoas. Complete a ficha.";
+      // Pessoas fica na Gestão da igreja (/gestao/): abre a ficha lá
+      location.href = "/gestao/pessoas/" + encodeURIComponent(j.id) + "/";
     } catch { pp.disabled = false; alert("Não conseguimos levar para Pessoas agora. Tente de novo."); }
     return;
   }
@@ -887,14 +897,17 @@ async function carregarPessoas() {
 }
 
 const NOME_DIA = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", weekday: "short", day: "2-digit", month: "2-digit" });
+let diasAniv = 7;
 async function carregarAniversariantes() {
   const caixa = $("[data-aniv]");
+  document.querySelectorAll("[data-aniv-dias]").forEach((b) => b.setAttribute("aria-pressed", String(+(b as HTMLElement).dataset.anivDias! === diasAniv)));
+  $("[data-aniv-titulo]").textContent = "Aniversariantes dos próximos " + diasAniv + " dias";
   try {
-    const j = await api("/admin/pessoas/aniversariantes?dias=7");
+    const j = await api("/admin/pessoas/aniversariantes?dias=" + diasAniv);
     const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
     const amanha = new Date(Date.parse(hoje + "T12:00:00Z") + 864e5).toISOString().slice(0, 10);
     const linhas = j.linhas as { id: string; nome: string; como_chamar: string | null; whatsapp: string | null; tipo: string; dia: string; anos: number }[];
-    if (!linhas.length) { caixa.innerHTML = '<p class="msg">Ninguém faz aniversário nos próximos 7 dias.</p>'; return; }
+    if (!linhas.length) { caixa.innerHTML = '<p class="msg">Ninguém faz aniversário nos próximos ' + diasAniv + ' dias.</p>'; return; }
     caixa.innerHTML = '<ul class="aniv">' + linhas.map((a) => {
       const nome = a.como_chamar || a.nome.split(" ")[0];
       const qd = a.dia === hoje ? "Hoje" : a.dia === amanha ? "Amanhã" : NOME_DIA.format(new Date(a.dia + "T12:00:00Z")).replace(".", "");
@@ -1040,7 +1053,7 @@ async function salvarPessoa(confirmarDuplicado = false) {
 }
 fPes.addEventListener("submit", (e) => { e.preventDefault(); salvarPessoa(); });
 
-dlgPes.addEventListener("close", () => { if (aba === "pessoas") marcarRota("pessoas"); });
+dlgPes.addEventListener("close", () => { if (aba === "pessoas" || aba === "aniversariantes") marcarRota(aba); });
 dlgPes.addEventListener("click", async (e) => {
   const alvo = e.target as HTMLElement;
   if (alvo === dlgPes || alvo.closest("[data-pes-fechar]")) return dlgPes.close();
@@ -1070,6 +1083,13 @@ $("[data-pes-resumo]").addEventListener("click", (e) => {
 pagPesNav.addEventListener("click", (e) => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-pag]");
   if (b && !b.disabled) { pagPes = +b.dataset.pag!; carregarPessoas(); listaPes.scrollIntoView({ behavior: "smooth", block: "start" }); }
+});
+$('[data-sec="aniversariantes"]').addEventListener("click", (e) => {
+  const alvo = e.target as HTMLElement;
+  const b = alvo.closest<HTMLElement>("[data-pes-abrir]");
+  if (b && !alvo.closest("a")) abrirPessoa(b.dataset.pesAbrir!);
+  const d = alvo.closest<HTMLButtonElement>("[data-aniv-dias]");
+  if (d) { diasAniv = +d.dataset.anivDias!; carregarAniversariantes(); }
 });
 $('[data-sec="pessoas"]').addEventListener("click", (e) => {
   const alvo = e.target as HTMLElement;
@@ -1364,6 +1384,10 @@ async function mostrar() {
     return;
   }
   $("[data-titulo]").classList.toggle("so-login", false);
+  const trocar = $<HTMLAnchorElement>("[data-trocar-area]");
+  trocar.hidden = !GESTAO && !eu.perm.pessoas;
+  trocar.href = GESTAO ? "/equipe/" : "/gestao/";
+  trocar.textContent = GESTAO ? "Painel do ministério" : "Gestão da igreja";
   quem.textContent = "Conectado como " + user.email + " · " + (eu.dono ? "Super Admin (dono)" : NIVEL[eu.nivel] || eu.nivel);
   document.querySelectorAll<HTMLSelectElement>("[data-niveis]").forEach((s) => { s.innerHTML = opcoesNivel("admin"); });
   (formUsuario.elements.namedItem("senha") as HTMLInputElement).value = senhaProvisoria();
@@ -1455,4 +1479,8 @@ formSenha.addEventListener("submit", async (e) => {
 
 sair.addEventListener("click", async () => { await auth.signOut(); location.reload(); });
 
+if (GESTAO) {
+  document.title = "Gestão da igreja · Comunidade Graça e Vida";
+  $("[data-area-titulo]").textContent = "Gestão da igreja";
+}
 mostrar();
