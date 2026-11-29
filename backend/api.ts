@@ -384,7 +384,7 @@ app.post("/mural/live", async (c) => {
    nenhum nome, e-mail ou telefone. O envio da Graça Diária é disparado por um gatilho agendado da Neon. */
 const PUSH_OK = !!(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
 if (PUSH_OK) setVapidDetails(process.env.VAPID_SUBJECT || "mailto:contato@gracaevida.com", process.env.VAPID_PUBLIC_KEY!, process.env.VAPID_PRIVATE_KEY!);
-const TOPICOS = ["graca-diaria"];
+const TOPICOS = ["graca-diaria", "agenda"];
 // Só aceita endereços dos serviços de push dos navegadores (Google, Apple, Mozilla, Microsoft)
 const PUSH_HOSTS = /^https:\/\/([a-z0-9.-]+\.)?(fcm\.googleapis\.com|android\.googleapis\.com|push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com)\//i;
 type InscricaoPush = { endpoint: string; p256dh: string; auth: string };
@@ -414,14 +414,40 @@ app.post("/push/inscrever", async (c) => {
   const b = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
   const s = lerInscricao(b);
   if (!s) return c.json({ ok: false, erro: "inscricao-invalida" }, 400);
-  const topicos = (Array.isArray(b.topicos) ? b.topicos : TOPICOS).map(String).filter((t) => TOPICOS.includes(t));
-  const { rows: [r] } = await pool.query(
+  const pedidos = (Array.isArray(b.topicos) ? b.topicos : ["graca-diaria"]).map(String).filter((t) => TOPICOS.includes(t));
+  if (!pedidos.length) return c.json({ ok: false, erro: "topico-invalido" }, 400);
+  // Soma os assuntos aos que a pessoa já tinha (ativar a agenda não desliga a Graça Diária)
+  const { rows: [antes] } = await pool.query<{ topicos: string[] }>("SELECT topicos FROM push_inscricoes WHERE endpoint = $1", [s.endpoint]);
+  const ja = antes?.topicos || [];
+  const todos = [...new Set([...ja, ...pedidos])];
+  await pool.query(
     `INSERT INTO push_inscricoes (endpoint, p256dh, auth, topicos) VALUES ($1,$2,$3,$4)
-     ON CONFLICT (endpoint) DO UPDATE SET p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, topicos = EXCLUDED.topicos, falhas = 0
-     RETURNING (xmax = 0) AS nova`, [s.endpoint, s.p256dh, s.auth, topicos.length ? topicos : TOPICOS]);
-  // Confirmação na hora: a pessoa já vê que funciona
-  if (r.nova) await enviarPush(s, { title: "Pronto! 🙌", body: "Você vai receber a Graça Diária às 6h, de segunda a sexta.", url: "/devocional/", tag: "boas-vindas" });
-  return c.json({ ok: true });
+     ON CONFLICT (endpoint) DO UPDATE SET p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, topicos = EXCLUDED.topicos, falhas = 0`,
+    [s.endpoint, s.p256dh, s.auth, todos]);
+  // Confirmação na hora, só do que acabou de ser ativado
+  const novos = pedidos.filter((t) => !ja.includes(t));
+  if (novos.includes("graca-diaria")) await enviarPush(s, { title: "Pronto! 🙌", body: "Você vai receber a Graça Diária às 6h, de segunda a sexta.", url: "/devocional/", tag: "boas-vindas" });
+  if (novos.includes("agenda")) await enviarPush(s, { title: "Lembretes ativados 📅", body: "Avisamos no dia do culto, da oração, da Macrocélula e da Arena UFC, e na véspera dos eventos.", url: "/eventos/", tag: "boas-vindas-agenda" });
+  return c.json({ ok: true, topicos: todos });
+});
+
+// O que este aparelho está recebendo (o endereço de entrega é o próprio identificador)
+app.post("/push/estado", async (c) => {
+  const b = await c.req.json<{ endpoint?: string }>().catch(() => ({ endpoint: "" }));
+  const { rows: [r] } = await pool.query<{ topicos: string[] }>("SELECT topicos FROM push_inscricoes WHERE endpoint = $1", [txt(b.endpoint, 1000)]);
+  return c.json({ ok: true, topicos: r?.topicos || [] });
+});
+
+// Desliga um assunto; sem nenhum assunto, o endereço é apagado
+app.post("/push/topicos", async (c) => {
+  const b = await c.req.json<{ endpoint?: string; remover?: unknown }>().catch(() => ({ endpoint: "", remover: [] }));
+  const endpoint = txt(b.endpoint, 1000);
+  const remover = (Array.isArray(b.remover) ? b.remover : []).map(String);
+  const { rows: [r] } = await pool.query<{ topicos: string[] }>(
+    "UPDATE push_inscricoes SET topicos = ARRAY(SELECT unnest(topicos) EXCEPT SELECT unnest($2::text[])) WHERE endpoint = $1 RETURNING topicos",
+    [endpoint, remover]);
+  if (r && !r.topicos.length) await pool.query("DELETE FROM push_inscricoes WHERE endpoint = $1", [endpoint]);
+  return c.json({ ok: true, topicos: r?.topicos || [] });
 });
 
 app.post("/push/cancelar", async (c) => {
@@ -431,6 +457,21 @@ app.post("/push/cancelar", async (c) => {
   return c.json({ ok: true });
 });
 
+// Manda para todos que ativaram um assunto, uma vez só por "chave" do dia (mesmo que o gatilho dispare duas vezes)
+async function transmitir(topico: string, dia: string, chave: string, dados: Record<string, unknown>) {
+  const { rowCount } = await pool.query("INSERT INTO push_envios (data, topico) VALUES ($1::date, $2) ON CONFLICT DO NOTHING", [dia, chave]);
+  if (!rowCount) return { ok: 0, removida: 0, falhou: 0, repetido: true };
+  const { rows } = await pool.query<InscricaoPush>("SELECT endpoint, p256dh, auth FROM push_inscricoes WHERE $1 = ANY(topicos)", [topico]);
+  const res = { ok: 0, removida: 0, falhou: 0, repetido: false };
+  for (let i = 0; i < rows.length; i += 20) {
+    const lote = await Promise.all(rows.slice(i, i + 20).map((s) => enviarPush(s, dados)));
+    lote.forEach((x) => res[x]++);
+  }
+  await pool.query("UPDATE push_envios SET total = $3, sucesso = $4 WHERE data = $1::date AND topico = $2", [dia, chave, rows.length, res.ok]);
+  console.log("push", chave, dia, JSON.stringify(res));
+  return res;
+}
+
 // Gatilho agendado da Neon (seg a sex, 6h de Brasília). A Neon remove cabeçalhos x-neon-* de pedidos públicos,
 // então só um disparo de verdade passa pelo parseTriggerDelivery.
 app.post("/push/graca-diaria", async (c) => {
@@ -439,20 +480,51 @@ app.post("/push/graca-diaria", async (c) => {
   if (!PUSH_OK) return c.json({ ok: false, erro: "push-desligado" });
   const { rows: [dev] } = await pool.query(
     `SELECT to_char(data,'YYYY-MM-DD') AS data, titulo, versiculo_ref FROM devocionais WHERE situacao='agendado' AND data = ${HOJE_SP}`);
-  if (!dev) return c.json({ ok: true, enviado: 0, motivo: "sem Graça Diária hoje" });
-  // Um envio por dia, mesmo que o gatilho dispare duas vezes
-  const { rowCount } = await pool.query("INSERT INTO push_envios (data, topico) VALUES ($1::date, 'graca-diaria') ON CONFLICT DO NOTHING", [dev.data]);
-  if (!rowCount) return c.json({ ok: true, enviado: 0, motivo: "já enviado hoje" });
-  const { rows } = await pool.query<InscricaoPush>("SELECT endpoint, p256dh, auth FROM push_inscricoes WHERE 'graca-diaria' = ANY(topicos)");
-  const dados = { title: "☀️ Graça Diária", body: dev.titulo + " · " + dev.versiculo_ref, url: "/devocional/" + dev.data + "/", tag: "graca-diaria" };
-  const res = { ok: 0, removida: 0, falhou: 0 };
-  for (let i = 0; i < rows.length; i += 20) {
-    const lote = await Promise.all(rows.slice(i, i + 20).map((s) => enviarPush(s, dados)));
-    lote.forEach((x) => res[x]++);
+  if (!dev) return c.json({ ok: true, enviados: 0, motivo: "sem Graça Diária hoje" });
+  const r = await transmitir("graca-diaria", dev.data, "graca-diaria",
+    { title: "☀️ Graça Diária", body: dev.titulo + " · " + dev.versiculo_ref, url: "/devocional/" + dev.data + "/", tag: "graca-diaria" });
+  return c.json({ ok: true, enviados: r.ok, removidas: r.removida, falharam: r.falhou, repetido: r.repetido });
+});
+
+/* Agenda fixa da igreja (a mesma da página inicial e de Eventos) */
+function agendaDoDia(iso: string): { id: string; title: string; body: string }[] {
+  const [a, m, d] = iso.split("-").map(Number);
+  const dt = new Date(Date.UTC(a, m - 1, d)), dow = dt.getUTCDay();
+  const diasNoMes = new Date(Date.UTC(a, m, 0)).getUTCDate();
+  const out: { id: string; title: string; body: string }[] = [];
+  if (dow === 0) out.push({ id: "culto", title: "⛪ Hoje tem culto!", body: "Culto de celebração às 19h. Te esperamos na Rua Independência, 259." });
+  if (dow === 5) out.push({ id: "oracao", title: "🙏 Hoje é dia de oração", body: "Encontro de oração às 20h. Termine a semana em oração com a gente." });
+  if (dow === 3 && d >= 8 && d <= 14) out.push({ id: "macrocelula", title: "🍲 Hoje tem Macrocélula", body: "Às 20h, aqui na igreja. Não esqueça de levar um prato de alimento!" });
+  if (dow === 6 && d + 7 > diasNoMes) out.push({ id: "arena", title: "🔥 Hoje tem Arena UFC", body: "Culto de jovens às 20h. Chama a galera!" });
+  return out;
+}
+
+// Gatilho da agenda: todo dia às 14h (lembrete do que tem hoje) e às 19h (eventos especiais de amanhã), horário de Brasília
+app.post("/push/agenda", async (c) => {
+  const disparo = await parseTriggerDelivery(c.req.raw);
+  if (!disparo.ok) return c.json({ ok: false, erro: disparo.error }, disparo.error === "invalid_body" ? 400 : 401);
+  if (!PUSH_OK) return c.json({ ok: false, erro: "push-desligado" });
+  const { rows: [h] } = await pool.query(
+    `SELECT to_char(${HOJE_SP}, 'YYYY-MM-DD') AS hoje, to_char(${HOJE_SP} + 1, 'YYYY-MM-DD') AS amanha,
+       extract(hour FROM now() AT TIME ZONE 'America/Sao_Paulo')::int AS hora`);
+  const enviados: Record<string, unknown> = {};
+  if (h.hora < 17) {
+    for (const it of agendaDoDia(h.hoje)) {
+      enviados[it.id] = await transmitir("agenda", h.hoje, "agenda-" + it.id, { title: it.title, body: it.body, url: "/eventos/", tag: "agenda-" + it.id });
+    }
+  } else {
+    const { rows: evs } = await pool.query(
+      `SELECT id, titulo, horario, local, inscricao FROM eventos WHERE publicado AND data = $1::date ORDER BY horario NULLS LAST LIMIT 3`, [h.amanha]);
+    for (const ev of evs) {
+      const partes = [ev.horario, ev.local].filter(Boolean).join(" · ");
+      enviados["evento-" + ev.id] = await transmitir("agenda", h.amanha, "agenda-evento-" + ev.id, {
+        title: "📅 Amanhã: " + ev.titulo,
+        body: (partes ? partes + ". " : "") + (ev.inscricao ? "Faça sua inscrição pelo site." : "Te esperamos!"),
+        url: "/eventos/", tag: "agenda-evento-" + ev.id,
+      });
+    }
   }
-  await pool.query("UPDATE push_envios SET total = $2, sucesso = $3 WHERE data = $1::date AND topico = 'graca-diaria'", [dev.data, rows.length, res.ok]);
-  console.log("push graça diária", dev.data, JSON.stringify(res));
-  return c.json({ ok: true, enviados: res.ok, removidas: res.removida, falharam: res.falhou });
+  return c.json({ ok: true, hora: h.hora, enviados });
 });
 
 /* ---------- login pelo próprio domínio (proxy oficial do Neon Better Auth) ----------

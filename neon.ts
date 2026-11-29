@@ -39,6 +39,8 @@ export default defineConfig({
   // Notificação da Graça Diária: seg a sex às 9h UTC = 6h de Brasília (sem horário de verão)
   triggers: {
     "graca-diaria-6h": { type: "schedule", function: "api", cron: "0 9 * * 1-5", functionPath: "/push/graca-diaria" },
+    // Lembretes da agenda: 17h UTC = 14h (o que tem hoje) e 22h UTC = 19h (eventos especiais de amanhã)
+    "agenda-lembretes": { type: "schedule", function: "api", cron: "0 17,22 * * *", functionPath: "/push/agenda" },
   },
   // Branch policy: per-branch tuning
   branch: (branch) => {

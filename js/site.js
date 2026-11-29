@@ -892,42 +892,23 @@
     }
   }
 
-  /* ---------- Notificações (Web Push): "Receba a Graça Diária todo dia" ---------- */
+  /* ---------- Notificações (Web Push): Graça Diária e lembretes da agenda ----------
+     Cada cartão [data-push="assunto"] liga ou desliga só o seu assunto; o aparelho tem uma inscrição só. */
+  var TEXTOS_PUSH = {
+    "graca-diaria": { nome: "a Graça Diária", titulo: "Receba a Graça Diária todo dia", msg: "Um aviso às 6h, de segunda a sexta. Sem cadastro.",
+      ativo: "✅ Graça Diária ativada", ativoMsg: "Você recebe um aviso às 6h, de segunda a sexta." },
+    "agenda": { nome: "os lembretes", titulo: "Receba lembretes da agenda", msg: "No dia do culto e dos encontros, e na véspera dos eventos.",
+      ativo: "✅ Lembretes da agenda ativados", ativoMsg: "Avisamos às 14h no dia do culto e dos encontros, e às 19h na véspera dos eventos." }
+  };
   function notificacoes() {
-    var box = $("[data-push]");
-    if (!box) return;
-    var botao = $("[data-push-botao]", box), titulo = $("[data-push-titulo]", box), msg = $("[data-push-msg]", box);
+    var caixas = $$("[data-push]");
+    if (!caixas.length) return;
     var VAPID = C.VAPID_PUBLIC_KEY;
+    if (!VAPID || !temApi) return;
     var ua = navigator.userAgent;
     var ios = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     var instalado = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
     var suporta = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-    if (!VAPID || !temApi) return;
-    box.hidden = false;
-
-    function pintar(estado) {
-      box.classList.toggle("ativo", estado === "ativo");
-      botao.hidden = estado === "bloqueado" || estado === "iphone";
-      botao.disabled = false;
-      if (estado === "ativo") {
-        titulo.textContent = "✅ Graça Diária ativada";
-        msg.textContent = "Você recebe um aviso às 6h, de segunda a sexta.";
-        botao.textContent = "Desativar";
-      } else if (estado === "bloqueado") {
-        titulo.textContent = "Notificações bloqueadas";
-        msg.textContent = "Para receber a Graça Diária, libere as notificações do site nas configurações do navegador.";
-      } else if (estado === "iphone") {
-        titulo.textContent = "Receba a Graça Diária todo dia";
-        msg.textContent = "No iPhone, instale o app primeiro (menu ☰ → Instalar o app) e ative por ele.";
-      } else {
-        titulo.textContent = "Receba a Graça Diária todo dia";
-        msg.textContent = "Um aviso às 6h, de segunda a sexta. Sem cadastro.";
-        botao.textContent = "Ativar";
-      }
-    }
-    // iPhone só recebe notificação com o app instalado na tela de início (iOS 16.4+)
-    if (!suporta) { if (ios && !instalado) pintar("iphone"); else box.hidden = true; return; }
-    if (Notification.permission === "denied") { pintar("bloqueado"); return; }
 
     function chave(b64) {
       var pad = "=".repeat((4 - (b64.length % 4)) % 4), s = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
@@ -937,33 +918,65 @@
       return fetch(API + caminho, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) })
         .then(function (r) { return r.json(); }).then(function (j) { if (!j || !j.ok) throw new Error((j && j.erro) || "erro"); return j; });
     }
-    var registro = navigator.serviceWorker.register("/sw.js").then(function () { return navigator.serviceWorker.ready; });
-    var atual = null;
-    registro.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (s) {
-      atual = s; pintar(s && Notification.permission === "granted" ? "ativo" : "inicial");
-    }).catch(function () { pintar("inicial"); });
+    var registro = suporta ? navigator.serviceWorker.register("/sw.js").then(function () { return navigator.serviceWorker.ready; }) : null;
+    var atual = null, topicos = [];
 
-    botao.addEventListener("click", function () {
-      botao.disabled = true;
-      if (atual) {
-        var ep = atual.endpoint;
-        atual.unsubscribe().catch(function () {}).then(function () { return postar("/push/cancelar", { endpoint: ep }).catch(function () {}); })
-          .then(function () { atual = null; pintar("inicial"); });
-        return;
-      }
-      botao.textContent = "Ativando…";
-      Notification.requestPermission().then(function (perm) {
-        if (perm !== "granted") { pintar(perm === "denied" ? "bloqueado" : "inicial"); throw new Error("sem-permissao"); }
-        return registro;
-      }).then(function (reg) {
-        return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chave(VAPID) });
-      }).then(function (s) {
-        atual = s;
-        return postar("/push/inscrever", { inscricao: s.toJSON(), topicos: ["graca-diaria"] });
-      }).then(function () { pintar("ativo"); }).catch(function (e) {
-        if (e && e.message === "sem-permissao") return;
-        pintar(atual ? "ativo" : "inicial");
-        msg.textContent = "Não conseguimos ativar agora. Confira a internet e tente de novo.";
+    var cartoes = caixas.map(function (box) {
+      var t = TEXTOS_PUSH[box.getAttribute("data-push")];
+      if (!t) return null;
+      box.hidden = false;
+      return { box: box, topico: box.getAttribute("data-push"), t: t,
+        botao: $("[data-push-botao]", box), titulo: $("[data-push-titulo]", box), msg: $("[data-push-msg]", box) };
+    }).filter(Boolean);
+
+    function pintar(c, estado) {
+      c.box.classList.toggle("ativo", estado === "ativo");
+      c.botao.hidden = estado === "bloqueado" || estado === "iphone";
+      c.botao.disabled = false;
+      if (estado === "ativo") { c.titulo.textContent = c.t.ativo; c.msg.textContent = c.t.ativoMsg; c.botao.textContent = "Desativar"; }
+      else if (estado === "bloqueado") { c.titulo.textContent = "Notificações bloqueadas"; c.msg.textContent = "Para receber " + c.t.nome + ", libere as notificações do site nas configurações do navegador."; }
+      else if (estado === "iphone") { c.titulo.textContent = c.t.titulo; c.msg.textContent = "No iPhone, instale o app primeiro (menu ☰ → Instalar o app) e ative por ele."; }
+      else { c.titulo.textContent = c.t.titulo; c.msg.textContent = c.t.msg; c.botao.textContent = "Ativar"; }
+    }
+    function pintarTodos() {
+      cartoes.forEach(function (c) { pintar(c, atual && Notification.permission === "granted" && topicos.indexOf(c.topico) >= 0 ? "ativo" : "inicial"); });
+    }
+    // iPhone só recebe notificação com o app instalado na tela de início (iOS 16.4+)
+    if (!suporta) { cartoes.forEach(function (c) { if (ios && !instalado) pintar(c, "iphone"); else c.box.hidden = true; }); return; }
+    if (Notification.permission === "denied") { cartoes.forEach(function (c) { pintar(c, "bloqueado"); }); return; }
+
+    registro.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (s) {
+      atual = s;
+      if (!s) return;
+      return postar("/push/estado", { endpoint: s.endpoint }).then(function (j) { topicos = j.topicos || []; }).catch(function () {});
+    }).then(pintarTodos, pintarTodos);
+
+    cartoes.forEach(function (c) {
+      c.botao.addEventListener("click", function () {
+        c.botao.disabled = true;
+        if (atual && topicos.indexOf(c.topico) >= 0) {
+          // Desliga só este assunto; sem nenhum, o aparelho sai da lista
+          var ep = atual.endpoint;
+          postar("/push/topicos", { endpoint: ep, remover: [c.topico] }).then(function (j) {
+            topicos = j.topicos || [];
+            if (!topicos.length) return atual.unsubscribe().catch(function () {}).then(function () { atual = null; });
+          }).catch(function () {}).then(pintarTodos);
+          return;
+        }
+        c.botao.textContent = "Ativando…";
+        Notification.requestPermission().then(function (perm) {
+          if (perm !== "granted") { pintar(c, perm === "denied" ? "bloqueado" : "inicial"); throw new Error("sem-permissao"); }
+          return registro;
+        }).then(function (reg) {
+          return atual || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chave(VAPID) });
+        }).then(function (s) {
+          atual = s;
+          return postar("/push/inscrever", { inscricao: s.toJSON(), topicos: [c.topico] });
+        }).then(function (j) { topicos = j.topicos || [c.topico]; pintarTodos(); }).catch(function (e) {
+          if (e && e.message === "sem-permissao") return;
+          pintarTodos();
+          c.msg.textContent = "Não conseguimos ativar agora. Confira a internet e tente de novo.";
+        });
       });
     });
   }
