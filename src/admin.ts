@@ -27,7 +27,7 @@ const auth = createAuthClient(AUTH_URL) as VanillaBetterAuthClient & {
 };
 const authAdmin = (auth as unknown as { admin: AuthAdmin }).admin;
 
-type Perm = { tabelas: string[]; mural: boolean; eventos: boolean; exportar: boolean; usuarios: boolean; devocionais: boolean; pessoas?: boolean };
+type Perm = { tabelas: string[]; mural: boolean; eventos: boolean; exportar: boolean; usuarios: boolean; devocionais: boolean; pessoas?: boolean; financeiro?: boolean };
 type Eu = { id: string; email: string; super: boolean; dono: boolean; nivel: string; perm: Perm };
 type Linha = Record<string, unknown>;
 
@@ -36,7 +36,7 @@ const NIVEL: Record<string, string> = {
   tesouraria: "Tesouraria", lider: "Líder de célula", midia: "Mídia", conteudo: "Conteúdo (Graça Diária)",
 };
 const ABAS: Record<string, string> = {
-  oracao: "Pedidos de oração", visitantes: "Visitantes", inscricoes: "Inscrições", pessoas: "Pessoas", jornada: "Jornada", celulas: "Células", escala: "Escala", aniversariantes: "Aniversariantes",
+  oracao: "Pedidos de oração", visitantes: "Visitantes", inscricoes: "Inscrições", pessoas: "Pessoas", jornada: "Jornada", celulas: "Células", escala: "Escala", financeiro: "Financeiro", aniversariantes: "Aniversariantes",
   devocionais: "Graça Diária", eventos: "Eventos", avisos: "Recados da igreja", equipe: "Usuários", historico: "Histórico",
 };
 
@@ -44,7 +44,7 @@ const ABAS: Record<string, string> = {
 // Gestão da igreja (pessoas, famílias e, depois, escala, financeiro e relatórios) tem endereço e menu próprios
 const GESTAO = /^\/gestao(\/|$)/.test(location.pathname);
 const BASE = GESTAO ? "/gestao/" : "/equipe/";
-const SLUG: Record<string, string> = { oracao: "pedidos", visitantes: "visitantes", inscricoes: "inscricoes", pessoas: "pessoas", jornada: "jornada", celulas: "celulas", escala: "escala", aniversariantes: "aniversariantes", eventos: "eventos", avisos: "avisos", devocionais: "graca-diaria", equipe: "usuarios", historico: "historico" };
+const SLUG: Record<string, string> = { oracao: "pedidos", visitantes: "visitantes", inscricoes: "inscricoes", pessoas: "pessoas", jornada: "jornada", celulas: "celulas", escala: "escala", financeiro: "financeiro", aniversariantes: "aniversariantes", eventos: "eventos", avisos: "avisos", devocionais: "graca-diaria", equipe: "usuarios", historico: "historico" };
 const DO_SLUG: Record<string, string> = Object.fromEntries(Object.entries(SLUG).map(([k, v]) => [v, k]));
 function lerRota(): { aba?: string; id?: string } {
   const m = location.pathname.match(/\/(?:equipe|gestao)\/([a-z-]+)(?:\/(\d+))?/);
@@ -187,7 +187,7 @@ async function naConta(p: Res) {
 /* ---------- abas ---------- */
 function abasPermitidas(): string[] {
   const p = eu!.perm;
-  if (GESTAO) return p.pessoas ? ["pessoas", "jornada", "celulas", "escala", "aniversariantes"] : [];
+  if (GESTAO) return [...(p.pessoas ? ["pessoas", "jornada", "celulas", "escala", "aniversariantes"] : []), ...(p.financeiro ? ["financeiro"] : [])];
   return [...p.tabelas, ...(p.devocionais ? ["devocionais"] : []), ...(p.eventos ? ["eventos", "avisos"] : []), ...(p.usuarios ? ["equipe"] : []), "historico"];
 }
 function montarAbas() {
@@ -226,6 +226,7 @@ function abrir(nova: string, id?: string, trocarUrl = false) {
   if (aba === "jornada") return carregarJornada();
   if (aba === "celulas") return carregarCelulas();
   if (aba === "escala") return carregarEscala();
+  if (aba === "financeiro") return carregarFinanceiro();
   if (aba === "devocionais") { formDev.hidden = true; return carregarDevocionais(); }
   if (aba === "eventos") return carregarEventos();
   if (aba === "avisos") return carregarAvisos();
@@ -1795,6 +1796,544 @@ $<HTMLFormElement>("[data-esc-ind-form]").addEventListener("submit", async (e) =
   } catch (x) { toastEsc((x as Error).message === "datas-invertidas" ? "A data final vem antes da inicial." : "Não conseguimos salvar agora.", true); }
 });
 
+/* ---------- Gestão: financeiro (Tesouraria e Super) ---------- */
+type FinConta = { id: string; nome: string; tipo: string; ativa: boolean; saldo: number; saldo_inicial: number; saldo_inicial_em: string };
+type FinCat = { id: string; tipo: string; nome: string; grupo: string; ativa: boolean };
+type FinFixa = { id: string; tipo: string; descricao: string; categoria_id: string; conta_id: string; valor: number; dia: number; favorecido: string | null; forma: string | null; inicio: string; fim: string | null; ativa: boolean };
+type FinLanc = {
+  id: string; tipo: string; conta_id: string; conta: string; conta_destino_id: string | null; conta_destino: string | null; categoria_id: string | null; categoria: string | null;
+  descricao: string; favorecido: string | null; valor: number; vencimento: string | null; data: string | null; forma: string | null; documento: string | null; observacoes: string | null;
+  tem_comprovante: boolean; culto_id: string | null; recorrencia_id: string | null; conciliado: boolean; cancelado_em: string | null; cancelado_motivo: string | null; criado_por: string;
+};
+const PARTES_CULTO = ["dizimos_dinheiro", "dizimos_pix", "ofertas_dinheiro", "ofertas_pix", "missoes_dinheiro", "missoes_pix"];
+const NOME_PARTE: Record<string, string> = { dizimos_dinheiro: "dízimos em dinheiro", dizimos_pix: "dízimos por Pix", ofertas_dinheiro: "ofertas em dinheiro",
+  ofertas_pix: "ofertas por Pix", missoes_dinheiro: "ofertas missionárias em dinheiro", missoes_pix: "ofertas missionárias por Pix" };
+const FORMA: Record<string, string> = { pix: "Pix", dinheiro: "Dinheiro", boleto: "Boleto", cartao: "Cartão", transferencia: "Transferência", debito_automatico: "Débito automático", cheque: "Cheque", outro: "Outro" };
+const brl = (c: unknown) => (Number(c || 0) / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const brlSinal = (c: number) => '<span class="' + (c < 0 ? "neg" : c > 0 ? "pos" : "") + '">' + brl(c) + "</span>";
+// "1.234,56" ou "1234.56" ou "R$ 50" → centavos (null se inválido; 0 se vazio)
+function lerDinheiro(v: string): number | null {
+  let s = String(v || "").replace(/R\$|\s/g, "");
+  if (!s) return 0;
+  // Com vírgula, os pontos são de milhar (1.250,50). Sem vírgula, "1.200" ou "12.500.000" também são milhar
+  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+  if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
+  return Math.round(parseFloat(s) * 100);
+}
+const paraCampo = (c: number) => (c ? (c / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "");
+let finVista = "painel", finMes = "", finHoje = "";
+let finContas: FinConta[] = [], finCats: FinCat[] = [], finFixas: FinFixa[] = [], finLinhas: FinLanc[] = [];
+function toastFin(texto: string, alerta = false) {
+  const t = $("[data-fin-toast]");
+  t.textContent = texto; t.hidden = false; t.classList.toggle("alerta", alerta);
+  clearTimeout(Number(t.dataset.t || 0));
+  t.dataset.t = String(window.setTimeout(() => { t.hidden = true; }, alerta ? 8000 : 3500));
+}
+const ERROS_FIN: Record<string, string> = {
+  "mes-fechado": "Esse mês já foi fechado. Para mudar, o Super Admin precisa reabrir o mês.",
+  "data-no-futuro": "A data do pagamento não pode ser no futuro. Para conta futura, desmarque “Já foi pago” e use o vencimento.",
+  "categoria-errada": "Essa categoria não é do tipo escolhido.",
+  "transferencia-invalida": "Escolha duas contas diferentes para a transferência.",
+  "faltam-dados": "Preencha descrição, valor, conta, categoria e a data (ou o vencimento).",
+  "lancamento-do-culto": "Esse lançamento vem da contagem do culto: corrija pela aba Contagem do culto.",
+  "cancelado": "Esse lançamento está cancelado.",
+  "ja-pago": "Essa conta já foi paga.",
+  "falta-motivo": "Escreva o motivo do cancelamento.",
+  "nome-repetido": "Já existe um item com esse nome.",
+  "culto-repetido": "Já existe contagem desse culto (mesma data e horário). Abra a que existe para corrigir.",
+  "sem-valores": "Preencha pelo menos um valor.",
+  "valor-invalido": "Algum valor está escrito errado. Use, por exemplo, 1.250,50.",
+  "falta-configuracao": "Faltam as categorias Dízimos/Ofertas/Ofertas missionárias ou uma conta de banco e uma de caixa ativas (veja Configurações).",
+  "mes-nao-terminou": "Só dá para fechar um mês que já terminou.",
+  "ja-fechado": "Esse mês já está fechado.",
+  "so-super": "Só o Super Admin pode reabrir um mês fechado.",
+  "formato-invalido": "O comprovante precisa ser foto (JPG, PNG, WebP) ou PDF.",
+  "tamanho-invalido": "O comprovante pode ter no máximo 8 MB.",
+};
+const erroFin = (x: unknown) => ERROS_FIN[(x as Error).message] || "Não conseguimos salvar agora. Tente de novo.";
+const nomeMes = (m: string) => { const [a, n] = m.split("-").map(Number); return MESES_ESC[n - 1].charAt(0).toUpperCase() + MESES_ESC[n - 1].slice(1) + " de " + a; };
+async function carregarFinConfig() {
+  const j = await api("/admin/fin/config");
+  finContas = j.contas; finCats = j.categorias; finFixas = j.recorrencias; finHoje = j.hoje;
+  if (!finMes) finMes = finHoje.slice(0, 7);
+  const ativas = finContas.filter((c) => c.ativa);
+  document.querySelectorAll<HTMLSelectElement>("[data-fin-contas-sel]").forEach((s) => { const v = s.value; s.innerHTML = '<option value="">Todas</option>' + finContas.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.nome) + "</option>").join(""); s.value = v; });
+  document.querySelectorAll<HTMLSelectElement>("[data-fin-contas-ativas]").forEach((s) => { s.innerHTML = ativas.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.nome) + "</option>").join(""); });
+  document.querySelectorAll<HTMLSelectElement>("[data-fin-cats-sel]").forEach((s) => {
+    const v = s.value;
+    s.innerHTML = '<option value="">Todas</option>' + ["entrada", "saida"].map((t) => '<optgroup label="' + (t === "entrada" ? "Entradas" : "Saídas") + '">' +
+      finCats.filter((c) => c.tipo === t).map((c) => '<option value="' + esc(c.id) + '">' + esc(c.nome) + "</option>").join("") + "</optgroup>").join("");
+    s.value = v;
+  });
+}
+async function carregarFinanceiro() {
+  try { await carregarFinConfig(); } catch { $("[data-fin-v=painel]").innerHTML = '<div class="aviso-erro">Não conseguimos carregar o financeiro agora. Recarregue a página.</div>'; return; }
+  mostrarFin(finVista);
+}
+function mostrarFin(v: string) {
+  finVista = v;
+  document.querySelectorAll<HTMLElement>("[data-fin-v]").forEach((x) => { x.hidden = x.dataset.finV !== v; });
+  document.querySelectorAll(".fin-nav [data-fin-vista]").forEach((b) => b.setAttribute("aria-pressed", String((b as HTMLElement).dataset.finVista === v)));
+  document.querySelectorAll("[data-fin-mes-nome]").forEach((b) => { b.textContent = nomeMes(finMes); });
+  status.textContent = "";
+  if (v === "painel") return void finPainel();
+  if (v === "lancamentos") return void finLancamentos();
+  if (v === "cultos") return void finCultos();
+  if (v === "relatorio") return void finRelatorio();
+  if (v === "config") return void finConfig();
+}
+const situacaoLanc = (l: FinLanc): [string, string] => l.cancelado_em ? ["Cancelado", "cancelado"] : l.data ? [l.tipo === "entrada" ? "Recebido" : l.tipo === "saida" ? "Pago" : "Feita", "pago"]
+  : (l.vencimento && l.vencimento < finHoje) ? ["Vencido", "vencido"] : ["Em aberto", "aberto"];
+
+/* Painel */
+async function finPainel() {
+  try {
+    const j = await api("/admin/fin/painel");
+    finHoje = j.hoje;
+    const ativas = (j.contas as FinConta[]).filter((c) => c.ativa);
+    const total = ativas.reduce((s, c) => s + c.saldo, 0);
+    $("[data-fin-saldos]").innerHTML = ativas.map((c) => '<div class="fin-card"><small>' + esc(c.nome) + "</small><b>" + brlSinal(c.saldo) + "</b></div>").join("") +
+      '<div class="fin-card total"><small>Total disponível hoje</small><b>' + brlSinal(total) + "</b></div>";
+    const res = j.mes_entradas - j.mes_saidas;
+    $("[data-fin-mes]").innerHTML = '<div class="fin-card"><small>Entradas de ' + esc(nomeMes(j.mes).toLowerCase()) + '</small><b class="pos">' + brl(j.mes_entradas) + "</b></div>" +
+      '<div class="fin-card"><small>Saídas do mês</small><b class="neg">' + brl(j.mes_saidas) + "</b></div>" +
+      '<div class="fin-card"><small>Resultado do mês</small><b>' + brlSinal(res) + "</b></div>";
+    const ab = j.abertos as (FinLanc & { vencido: boolean })[];
+    $("[data-fin-abertos]").innerHTML = ab.length ? '<ul class="esc-tab">' + ab.map((l) => '<li><span class="fin-sit ' + (l.vencido ? "vencido" : "aberto") + '">' + (l.vencido ? "Vencida " : "Vence ") + esc(dm(l.vencimento)) + "</span><b>" + esc(l.descricao) + "</b>" +
+      (l.categoria ? " <small>" + esc(l.categoria) + "</small>" : "") + '<span class="esp"></span><b class="' + (l.tipo === "entrada" ? "pos" : "neg") + '">' + brl(l.valor) + "</b>" +
+      '<button type="button" data-fin-abrir="' + esc(l.id) + '">' + (l.tipo === "entrada" ? "Receber" : "Pagar") + "</button></li>").join("") + "</ul>" : '<p class="msg">Nenhuma conta vencida nem para os próximos 15 dias. 🙌</p>';
+    const serie = j.serie as { mes: string; entradas: number; saidas: number }[];
+    const max = Math.max(1, ...serie.map((s) => Math.max(s.entradas, s.saidas)));
+    $("[data-fin-serie]").innerHTML = '<table class="cartoes"><thead><tr><th>Mês</th><th class="valor">Entradas</th><th class="valor">Saídas</th><th class="valor">Resultado</th></tr></thead><tbody>' +
+      serie.slice().reverse().map((s) => '<tr><td data-rotulo="Mês">' + esc(nomeMes(s.mes)) + '</td><td data-rotulo="Entradas" class="valor">' + brl(s.entradas) + '<span class="fin-barra" style="background:#3d8b4f;width:' + Math.round(60 * s.entradas / max) + 'px"></span></td>' +
+        '<td data-rotulo="Saídas" class="valor">' + brl(s.saidas) + '<span class="fin-barra" style="background:#b5602e;width:' + Math.round(60 * s.saidas / max) + 'px"></span></td><td data-rotulo="Resultado" class="valor">' + brlSinal(s.entradas - s.saidas) + "</td></tr>").join("") + "</tbody></table>";
+    status.textContent = ab.filter((l) => l.vencido).length ? ab.filter((l) => l.vencido).length + " conta(s) vencida(s)" : "";
+  } catch { $("[data-fin-saldos]").innerHTML = '<div class="aviso-erro">Não conseguimos carregar o painel agora.</div>'; }
+}
+
+/* Lançamentos */
+const fFiltros = $<HTMLFormElement>("[data-fin-filtros]");
+async function finLancamentos() {
+  const fd = new FormData(fFiltros), qs = new URLSearchParams();
+  for (const [k, v] of fd.entries()) if (String(v).trim() && k !== "todos_meses") qs.set(k, String(v).trim());
+  if (!fd.get("todos_meses")) qs.set("mes", finMes);
+  const caixa = $("[data-fin-lista]");
+  caixa.innerHTML = '<p class="msg">Carregando…</p>';
+  try {
+    const j = await api("/admin/fin/lancamentos?" + qs);
+    finHoje = j.hoje; finLinhas = j.linhas;
+    const validos = finLinhas.filter((l) => !l.cancelado_em);
+    const soma = (f: (l: FinLanc) => boolean) => validos.filter(f).reduce((s, l) => s + l.valor, 0);
+    const ent = soma((l) => l.tipo === "entrada" && !!l.data), sai = soma((l) => l.tipo === "saida" && !!l.data);
+    const aPagar = soma((l) => l.tipo === "saida" && !l.data), aReceber = soma((l) => l.tipo === "entrada" && !l.data);
+    $("[data-fin-totais]").innerHTML = '<div class="fin-card"><small>Recebido</small><b class="pos">' + brl(ent) + '</b></div><div class="fin-card"><small>Pago</small><b class="neg">' + brl(sai) + "</b></div>" +
+      '<div class="fin-card"><small>Resultado</small><b>' + brlSinal(ent - sai) + '</b></div><div class="fin-card"><small>Em aberto</small><b>' + brl(aPagar) + ' <small>a pagar</small></b>' + (aReceber ? "<small>" + brl(aReceber) + " a receber</small>" : "") + "</div>";
+    caixa.innerHTML = !finLinhas.length ? vazio("Nenhum lançamento com esses filtros.") :
+      '<table class="cartoes"><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Conta</th><th class="valor">Valor</th><th>Situação</th><th>Extrato</th></tr></thead><tbody>' +
+      finLinhas.map((l) => {
+        const [st, cls] = situacaoLanc(l);
+        const sinal = l.tipo === "entrada" ? 1 : l.tipo === "saida" ? -1 : 0;
+        return '<tr data-fin-abrir="' + esc(l.id) + '" tabindex="0"' + (l.cancelado_em ? ' class="cancelado"' : "") + '><td data-rotulo="Data">' + esc(dm(l.data || l.vencimento)) + (l.data ? "" : " <small>venc.</small>") + "</td>" +
+          '<td data-rotulo="Descrição"><b>' + esc(l.descricao) + "</b>" + (l.favorecido ? " <small>· " + esc(l.favorecido) + "</small>" : "") + (l.tem_comprovante ? " 📎" : "") + (l.culto_id ? " <small>(contagem)</small>" : "") + "</td>" +
+          '<td data-rotulo="Categoria">' + (l.categoria ? esc(l.categoria) : "Transferência") + "</td>" +
+          '<td data-rotulo="Conta">' + esc(l.conta) + (l.conta_destino ? " → " + esc(l.conta_destino) : "") + "</td>" +
+          '<td data-rotulo="Valor" class="valor">' + (sinal ? brlSinal(sinal * l.valor) : brl(l.valor)) + "</td>" +
+          '<td data-rotulo="Situação"><span class="fin-sit ' + cls + '">' + st + "</span></td>" +
+          '<td data-rotulo="Extrato">' + (l.data && !l.cancelado_em ? '<input type="checkbox" data-fin-conc="' + esc(l.id) + '"' + (l.conciliado ? " checked" : "") + ' aria-label="Conferido com o extrato">' : "") + "</td></tr>";
+      }).join("") + "</tbody></table>";
+    status.textContent = finLinhas.length + (finLinhas.length === 1 ? " lançamento" : " lançamentos") + (finLinhas.length >= 1000 ? " (mostrando os 1000 mais recentes)" : "");
+  } catch { caixa.innerHTML = '<div class="aviso-erro">Não conseguimos carregar os lançamentos agora.</div>'; }
+}
+let finFiltroT = 0;
+fFiltros.addEventListener("input", () => { clearTimeout(finFiltroT); finFiltroT = window.setTimeout(finLancamentos, 300); });
+fFiltros.addEventListener("submit", (e) => { e.preventDefault(); finLancamentos(); });
+function baixarCsv() {
+  const linhas = finVista === "lancamentos" ? finLinhas : null;
+  const go = async () => {
+    const dados: FinLanc[] = linhas || (await api("/admin/fin/lancamentos?mes=" + finMes)).linhas;
+    const q = (v: unknown) => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+    const cab = ["Data", "Vencimento", "Tipo", "Descrição", "Favorecido", "Categoria", "Conta", "Conta destino", "Valor", "Forma", "Documento", "Situação", "Conferido", "Motivo do cancelamento"];
+    const corpo = dados.map((l) => [l.data || "", l.vencimento || "", l.tipo, l.descricao, l.favorecido || "", l.categoria || "", l.conta, l.conta_destino || "",
+      (l.valor / 100).toFixed(2).replace(".", ","), FORMA[String(l.forma)] || "", l.documento || "", situacaoLanc(l)[0], l.conciliado ? "sim" : "", l.cancelado_motivo || ""].map(q).join(";"));
+    const blob = new Blob(["﻿" + [cab.map(q).join(";"), ...corpo].join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "financeiro-" + finMes + ".csv"; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+  go().catch(() => toastFin("Não conseguimos gerar a planilha agora.", true));
+}
+
+/* Diálogo do lançamento */
+const dlgFin = $<HTMLDialogElement>("[data-fin-dlg]");
+const fFin = $<HTMLFormElement>("[data-fin-form]");
+const erroFinDlg = $("[data-fin-erro]");
+let finAtual: FinLanc | null = null;
+const campoFin = (n: string) => fFin.elements.namedItem(n) as HTMLInputElement;
+function tipoFin(): string { return (fFin.querySelector<HTMLInputElement>("input[name=tipo]:checked")?.value) || "saida"; }
+function ajustarFormFin() {
+  const t = tipoFin(), pago = campoFin("ja_pago").checked;
+  fFin.querySelectorAll<HTMLElement>('[data-fin-so="cat"]').forEach((x) => { x.hidden = t === "transferencia"; });
+  fFin.querySelectorAll<HTMLElement>('[data-fin-so="transf"]').forEach((x) => { x.hidden = t !== "transferencia"; });
+  fFin.querySelectorAll<HTMLElement>('[data-fin-so="pago"]').forEach((x) => { x.hidden = !pago; });
+  $("[data-fin-conta-lbl]").textContent = t === "transferencia" ? "Sai da conta *" : t === "entrada" ? "Entra na conta *" : "Sai da conta *";
+  $("[data-fin-fav-lbl]").textContent = t === "entrada" ? "Recebido de" : "Pago a";
+  $("[data-fin-pago-lbl]").textContent = t === "entrada" ? "Já foi recebido" : t === "transferencia" ? "Já foi feita" : "Já foi pago";
+  $("[data-fin-data-lbl]").textContent = (t === "entrada" ? "Data do recebimento" : "Data do pagamento") + " *";
+  $("[data-fin-venc-opc]").textContent = pago ? "(opcional)" : "*";
+  const sel = campoFin("categoria_id") as unknown as HTMLSelectElement, v = sel.value;
+  sel.innerHTML = '<option value="">Escolha…</option>' + [...new Set(finCats.filter((c) => c.tipo === t && c.ativa).map((c) => c.grupo))].map((g) => '<optgroup label="' + esc(g) + '">' +
+    finCats.filter((c) => c.tipo === t && c.ativa && c.grupo === g).map((c) => '<option value="' + esc(c.id) + '">' + esc(c.nome) + "</option>").join("") + "</optgroup>").join("");
+  if ([...sel.options].some((o) => o.value === v)) sel.value = v;
+}
+fFin.addEventListener("change", (e) => { const n = (e.target as HTMLInputElement).name; if (n === "tipo" || n === "ja_pago") ajustarFormFin(); });
+async function abrirLanc(id?: string, tipo = "saida") {
+  msgDlg(erroFinDlg, "");
+  fFin.reset(); finAtual = null;
+  campoFin("id").value = "";
+  (fFin.querySelector<HTMLInputElement>('input[name=tipo][value="' + tipo + '"]')!).checked = true;
+  campoFin("data").value = hojeLocal(); campoFin("data").max = hojeLocal();
+  $("[data-fin-sub]").hidden = true; $("[data-fin-comp-atual]").innerHTML = "";
+  $("[data-fin-pagar]").hidden = true; $("[data-fin-cancelar]").hidden = true;
+  $<HTMLButtonElement>("[data-fin-salvar]").hidden = false;
+  fFin.querySelectorAll<HTMLInputElement>("input,select").forEach((x) => { x.disabled = false; });
+  $("[data-fin-titulo]").textContent = id ? "Carregando…" : tipo === "entrada" ? "Nova entrada" : tipo === "transferencia" ? "Nova transferência" : "Nova saída";
+  ajustarFormFin();
+  if (!dlgFin.open) dlgFin.showModal();
+  if (!id) { campoFin("descricao").focus(); return; }
+  try {
+    const l = (await api("/admin/fin/lancamentos/" + id)).lancamento as FinLanc;
+    finAtual = l;
+    (fFin.querySelector<HTMLInputElement>('input[name=tipo][value="' + l.tipo + '"]')!).checked = true;
+    ajustarFormFin();
+    campoFin("id").value = l.id; campoFin("descricao").value = l.descricao; campoFin("valor").value = paraCampo(l.valor);
+    (campoFin("categoria_id") as unknown as HTMLSelectElement).value = l.categoria_id || "";
+    (campoFin("conta_id") as unknown as HTMLSelectElement).value = l.conta_id;
+    (campoFin("conta_destino_id") as unknown as HTMLSelectElement).value = l.conta_destino_id || "";
+    campoFin("favorecido").value = l.favorecido || ""; campoFin("ja_pago").checked = !!l.data;
+    campoFin("data").value = l.data || hojeLocal(); campoFin("vencimento").value = l.vencimento || "";
+    (campoFin("forma") as unknown as HTMLSelectElement).value = l.forma || ""; campoFin("documento").value = l.documento || "";
+    campoFin("observacoes").value = l.observacoes || ""; campoFin("conciliado").checked = l.conciliado;
+    ajustarFormFin();
+    const [st] = situacaoLanc(l);
+    $("[data-fin-titulo]").textContent = l.descricao;
+    const sub = $("[data-fin-sub]");
+    sub.hidden = false;
+    sub.innerHTML = "Nº " + esc(l.id) + " · " + esc(st) + " · lançado por " + esc(l.criado_por) +
+      (l.culto_id ? "<br><b>Vem da contagem do culto.</b> Para corrigir, use a aba Contagem do culto." : "") +
+      (l.recorrencia_id ? "<br>Conta fixa: ajuste o valor deste mês aqui, se precisar." : "") +
+      (l.cancelado_em ? "<br><b>Cancelado em " + esc(dm(l.cancelado_em)) + ":</b> " + esc(l.cancelado_motivo) : "");
+    if (l.tem_comprovante) $("[data-fin-comp-atual]").innerHTML = ' <button class="btn btn-borda btn-sm" type="button" data-fin-ver-comp>Ver comprovante atual</button>';
+    const travado = !!l.culto_id || !!l.cancelado_em;
+    if (travado) { fFin.querySelectorAll<HTMLInputElement>("input,select").forEach((x) => { x.disabled = true; }); $<HTMLButtonElement>("[data-fin-salvar]").hidden = true; }
+    $("[data-fin-pagar]").hidden = travado || !!l.data;
+    $("[data-fin-pagar]").textContent = l.tipo === "entrada" ? "Marcar como recebido hoje" : "Marcar como pago hoje";
+    $("[data-fin-cancelar]").hidden = travado;
+  } catch { $("[data-fin-titulo]").textContent = "Lançamento"; msgDlg(erroFinDlg, "Não conseguimos abrir esse lançamento agora."); }
+}
+fFin.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const t = tipoFin(), valor = lerDinheiro(campoFin("valor").value), pago = campoFin("ja_pago").checked;
+  if (!valor) { msgDlg(erroFinDlg, "Escreva o valor (ex.: 150,00)."); return; }
+  if (!pago && !campoFin("vencimento").value) { msgDlg(erroFinDlg, "Sem pagamento, informe o vencimento."); return; }
+  const dados = {
+    id: campoFin("id").value || undefined, tipo: t, descricao: campoFin("descricao").value, valor,
+    categoria_id: campoFin("categoria_id").value, conta_id: campoFin("conta_id").value, conta_destino_id: campoFin("conta_destino_id").value,
+    favorecido: campoFin("favorecido").value, data: pago ? campoFin("data").value : null, vencimento: campoFin("vencimento").value || null,
+    forma: campoFin("forma").value, documento: campoFin("documento").value, observacoes: campoFin("observacoes").value, conciliado: campoFin("conciliado").checked,
+  };
+  const arq = $<HTMLInputElement>("[data-fin-arquivo]").files?.[0];
+  if (arq && arq.size > 8 * 1024 * 1024) { msgDlg(erroFinDlg, ERROS_FIN["tamanho-invalido"]); return; }
+  try {
+    const { id } = await api("/admin/fin/lancamentos", { method: "POST", body: JSON.stringify(dados) });
+    if (arq) {
+      try { await api("/admin/fin/lancamentos/" + id + "/comprovante", { method: "POST", headers: { "Content-Type": arq.type }, body: arq }); }
+      catch (x) { await abrirLanc(id); msgDlg(erroFinDlg, "Lançamento salvo, mas o comprovante não foi: " + erroFin(x)); return; }
+    }
+    dlgFin.close();
+    toastFin(dados.id ? "Lançamento atualizado." : "Lançamento salvo.");
+  } catch (x) { msgDlg(erroFinDlg, erroFin(x)); }
+});
+dlgFin.addEventListener("click", async (e) => {
+  const alvo = e.target as HTMLElement;
+  if (alvo.closest("[data-fin-fechar]")) return dlgFin.close();
+  if (alvo.closest("[data-fin-ver-comp]") && finAtual) {
+    try { const { url } = await api("/admin/fin/lancamentos/" + finAtual.id + "/comprovante"); window.open(url, "_blank", "noopener"); }
+    catch { msgDlg(erroFinDlg, "Não conseguimos abrir o comprovante agora."); }
+    return;
+  }
+  if (alvo.closest("[data-fin-pagar]") && finAtual) {
+    const valor = lerDinheiro(campoFin("valor").value);
+    try {
+      await api("/admin/fin/lancamentos/" + finAtual.id + "/pagar", { method: "POST", body: JSON.stringify({ data: hojeLocal(), valor: valor || undefined, conta_id: campoFin("conta_id").value, forma: campoFin("forma").value || undefined }) });
+      dlgFin.close(); toastFin(finAtual.tipo === "entrada" ? "Marcado como recebido." : "Marcado como pago.");
+    } catch (x) { msgDlg(erroFinDlg, erroFin(x)); }
+    return;
+  }
+  if (alvo.closest("[data-fin-cancelar]") && finAtual) {
+    const motivo = prompt("Por que este lançamento vai ser cancelado? (fica registrado)");
+    if (motivo == null) return;
+    try { await api("/admin/fin/lancamentos/" + finAtual.id + "/cancelar", { method: "POST", body: JSON.stringify({ motivo }) }); dlgFin.close(); toastFin("Lançamento cancelado."); }
+    catch (x) { msgDlg(erroFinDlg, erroFin(x)); }
+  }
+});
+dlgFin.addEventListener("close", () => { if (aba === "financeiro") mostrarFin(finVista); });
+
+/* Contagem do culto */
+const fCulto = $<HTMLFormElement>("[data-fin-culto]");
+const campoCulto = (n: string) => fCulto.elements.namedItem(n) as HTMLInputElement;
+function totalCulto() {
+  const t = PARTES_CULTO.reduce((s, k) => s + (lerDinheiro(campoCulto(k).value) || 0), 0);
+  $("[data-fin-culto-total]").textContent = brl(t);
+}
+fCulto.addEventListener("input", totalCulto);
+function limparCulto() {
+  fCulto.reset(); campoCulto("id").value = "";
+  campoCulto("data").value = hojeLocal(); campoCulto("data").max = hojeLocal();
+  $("[data-fin-culto-titulo]").textContent = "Contagem do culto";
+  totalCulto();
+}
+let finCultosLista: Linha[] = [];
+async function finCultos() {
+  if (!campoCulto("data").value) limparCulto();
+  const caixa = $("[data-fin-cultos]");
+  try {
+    const j = await api("/admin/fin/cultos?mes=" + finMes);
+    finCultosLista = j.cultos;
+    const tot = (c: Linha) => PARTES_CULTO.reduce((s, k) => s + Number(c[k] || 0), 0);
+    caixa.innerHTML = !finCultosLista.length ? vazio("Nenhuma contagem neste mês.") :
+      '<table class="cartoes"><thead><tr><th>Culto</th><th class="valor">Dízimos</th><th class="valor">Ofertas</th><th class="valor">Missões</th><th class="valor">Total</th><th>Contado por</th><th></th></tr></thead><tbody>' +
+      finCultosLista.map((c) => '<tr><td data-rotulo="Culto"><b>' + esc(dm(c.data)) + " · " + esc(c.horario) + "</b> <small>" + esc(c.titulo) + "</small></td>" +
+        '<td data-rotulo="Dízimos" class="valor">' + brl(Number(c.dizimos_dinheiro) + Number(c.dizimos_pix)) + "</td>" +
+        '<td data-rotulo="Ofertas" class="valor">' + brl(Number(c.ofertas_dinheiro) + Number(c.ofertas_pix)) + "</td>" +
+        '<td data-rotulo="Missões" class="valor">' + brl(Number(c.missoes_dinheiro) + Number(c.missoes_pix)) + "</td>" +
+        '<td data-rotulo="Total" class="valor"><b>' + brl(tot(c)) + "</b></td>" +
+        '<td data-rotulo="Contado por">' + esc(c.contado_por || "—") + "</td>" +
+        '<td><button class="btn btn-borda btn-sm" type="button" data-fin-culto-editar="' + esc(c.id) + '">Corrigir</button> <button class="btn btn-borda btn-sm perigo" type="button" data-fin-culto-excluir="' + esc(c.id) + '">Excluir</button></td></tr>').join("") +
+      '<tr><td><b>Total do mês</b></td><td class="valor">' + brl(finCultosLista.reduce((s, c) => s + Number(c.dizimos_dinheiro) + Number(c.dizimos_pix), 0)) + '</td><td class="valor">' +
+      brl(finCultosLista.reduce((s, c) => s + Number(c.ofertas_dinheiro) + Number(c.ofertas_pix), 0)) + '</td><td class="valor">' + brl(finCultosLista.reduce((s, c) => s + Number(c.missoes_dinheiro) + Number(c.missoes_pix), 0)) +
+      '</td><td class="valor"><b>' + brl(finCultosLista.reduce((s, c) => s + tot(c), 0)) + "</b></td><td></td><td></td></tr></tbody></table>";
+  } catch { caixa.innerHTML = '<div class="aviso-erro">Não conseguimos carregar as contagens agora.</div>'; }
+}
+fCulto.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const dados: Record<string, unknown> = { id: campoCulto("id").value || undefined, data: campoCulto("data").value, horario: campoCulto("horario").value, titulo: campoCulto("titulo").value,
+    contado_por: campoCulto("contado_por").value, observacoes: campoCulto("observacoes").value };
+  for (const k of PARTES_CULTO) {
+    const v = lerDinheiro(campoCulto(k).value);
+    if (v === null) { toastFin("O valor de " + NOME_PARTE[k] + " está escrito errado. Use, por exemplo, 1.250,50.", true); campoCulto(k).focus(); return; }
+    dados[k] = v;
+  }
+  try {
+    const j = await api("/admin/fin/cultos", { method: "POST", body: JSON.stringify(dados) });
+    toastFin("Contagem salva: " + brl(j.total) + ".");
+    finMes = String(dados.data).slice(0, 7);
+    document.querySelectorAll("[data-fin-mes-nome]").forEach((b) => { b.textContent = nomeMes(finMes); });
+    limparCulto(); finCultos();
+  } catch (x) { toastFin(erroFin(x), true); }
+});
+
+/* Prestação de contas */
+async function finRelatorio() {
+  const caixa = $("[data-fin-relatorio]");
+  caixa.innerHTML = '<p class="msg">Carregando…</p>';
+  try {
+    const j = await api("/admin/fin/relatorio?mes=" + finMes);
+    const cats = j.categorias as { tipo: string; nome: string; grupo: string; realizado: number; orcado: number }[];
+    const bloco = (tipo: string, titulo: string) => {
+      const cs = cats.filter((c) => c.tipo === tipo && (c.realizado || c.orcado));
+      const grupos = [...new Set(cs.map((c) => c.grupo))];
+      const total = cs.reduce((s, c) => s + c.realizado, 0), totalOrc = cs.reduce((s, c) => s + c.orcado, 0);
+      return "<h4>" + titulo + '</h4><table><thead><tr><th>Categoria</th><th class="valor">Realizado</th><th class="valor">Orçado</th><th class="valor">%</th></tr></thead><tbody>' +
+        (cs.length ? grupos.map((g) => { const gs = cs.filter((c) => c.grupo === g);
+          return '<tr class="grupo"><td>' + esc(g) + '</td><td class="valor">' + brl(gs.reduce((s, c) => s + c.realizado, 0)) + '</td><td class="valor">' + brl(gs.reduce((s, c) => s + c.orcado, 0)) + "</td><td></td></tr>" +
+            gs.map((c) => "<tr><td>" + esc(c.nome) + '</td><td class="valor">' + brl(c.realizado) + '</td><td class="valor">' + (c.orcado ? brl(c.orcado) : "—") + '</td><td class="valor">' +
+              (c.orcado ? '<span class="' + (tipo === "saida" && c.realizado > c.orcado ? "neg" : "") + '">' + Math.round(100 * c.realizado / c.orcado) + "%</span>" : "") + "</td></tr>").join(""); }).join("")
+          : '<tr><td colspan="4">Nada neste mês.</td></tr>') +
+        '<tr class="total"><td>Total</td><td class="valor">' + brl(total) + '</td><td class="valor">' + (totalOrc ? brl(totalOrc) : "—") + "</td><td></td></tr></tbody></table>";
+    };
+    const ent = cats.filter((c) => c.tipo === "entrada").reduce((s, c) => s + c.realizado, 0), sai = cats.filter((c) => c.tipo === "saida").reduce((s, c) => s + c.realizado, 0);
+    const contas = j.contas as { nome: string; inicial: number; final: number }[];
+    caixa.innerHTML = "<h3>Prestação de contas · " + esc(nomeMes(j.mes)) + "</h3><p class=\"msg\">Comunidade Graça e Vida · de " + esc(dm(j.inicio)) + " a " + esc(dm(j.fim)) + "/" + esc(j.mes.slice(0, 4)) +
+      (j.fechamento ? " · <b>mês fechado</b> em " + esc(j.fechamento.fechado_em) : " · mês ainda aberto (os números podem mudar)") + "</p>" +
+      '<h4>Resumo</h4><table><tbody><tr><td>Entradas</td><td class="valor pos">' + brl(ent) + '</td></tr><tr><td>Saídas</td><td class="valor neg">' + brl(sai) + '</td></tr><tr class="total"><td>Resultado do mês</td><td class="valor">' + brlSinal(ent - sai) + "</td></tr></tbody></table>" +
+      '<h4>Saldos das contas</h4><table><thead><tr><th>Conta</th><th class="valor">Início do mês</th><th class="valor">Fim do mês</th></tr></thead><tbody>' +
+      contas.map((c) => "<tr><td>" + esc(c.nome) + '</td><td class="valor">' + brl(c.inicial) + '</td><td class="valor">' + brl(c.final) + "</td></tr>").join("") +
+      '<tr class="total"><td>Total</td><td class="valor">' + brl(contas.reduce((s, c) => s + c.inicial, 0)) + '</td><td class="valor">' + brl(contas.reduce((s, c) => s + c.final, 0)) + "</td></tr></tbody></table>" +
+      bloco("entrada", "Entradas por categoria") + bloco("saida", "Saídas por categoria") +
+      "<h4>Cultos do mês</h4><p>" + esc(j.cultos.cultos) + (j.cultos.cultos === 1 ? " contagem" : " contagens") + " · dízimos " + brl(j.cultos.dizimos) + " · ofertas " + brl(j.cultos.ofertas) + " · ofertas missionárias " + brl(j.cultos.missoes) + "</p>" +
+      (j.abertos.n ? "<h4>Em aberto até o fim do mês</h4><p>" + esc(j.abertos.n) + " conta(s): " + brl(j.abertos.a_pagar) + " a pagar" + (j.abertos.a_receber ? " e " + brl(j.abertos.a_receber) + " a receber" : "") + "</p>" : "") +
+      '<div class="assin"><span>Tesouraria</span><span>Pastor / Conselho</span></div>';
+    // Fechamento
+    const fc = $("[data-fin-fechamento]");
+    if (j.fechamento) {
+      const sd = (j.fechamento.saldos as { nome: string; sistema: number; extrato: number | null }[]);
+      fc.innerHTML = '<h3 class="esc-sub">Fechamento</h3><p class="msg">Fechado em ' + esc(j.fechamento.fechado_em) + " por " + esc(j.fechamento.fechado_por) + ".</p><ul class=\"esc-tab\">" +
+        sd.map((s) => "<li><b>" + esc(s.nome) + "</b> sistema " + brl(s.sistema) + (s.extrato != null ? " · extrato " + brl(s.extrato) + (s.extrato !== s.sistema ? ' <b class="neg">diferença de ' + brl(s.extrato - s.sistema) + "</b>" : " ✓") : "") + "</li>").join("") + "</ul>" +
+        (eu?.super ? '<div class="linha-botoes"><button class="btn btn-borda btn-sm perigo" type="button" data-fin-reabrir>Reabrir este mês</button></div>' : "");
+    } else if (j.mes < finHoje.slice(0, 7)) {
+      fc.innerHTML = '<h3 class="esc-sub">Fechar o mês</h3><p class="msg">Confira o saldo de cada conta no fim do mês com o extrato do banco e o dinheiro contado no caixa. Depois de fechado, o mês não aceita mudanças.</p>' +
+        '<form class="esc-novo" data-fin-fechar-form>' + contas.map((c, i) => '<div class="campo"><label class="lbl" for="fx' + i + '">' + esc(c.nome) + " (sistema: " + brl(c.final) + ')</label><input id="fx' + i + '" data-conta="' + esc((j.contas as { id: string }[])[i].id) + '" inputmode="decimal" placeholder="Saldo do extrato"></div>').join("") +
+        '<div class="campo largo"><label class="lbl" for="fx-obs">Observações</label><input id="fx-obs" name="observacoes" maxlength="500"></div><div class="linha-botoes"><button class="btn btn-preto btn-sm" type="submit">Fechar ' + esc(nomeMes(j.mes).toLowerCase()) + "</button></div></form>";
+    } else fc.innerHTML = '<p class="msg">O fechamento fica disponível depois que o mês terminar.</p>';
+  } catch { caixa.innerHTML = '<div class="aviso-erro">Não conseguimos montar a prestação de contas agora.</div>'; }
+}
+
+/* Configurações */
+async function finConfig() {
+  try { await carregarFinConfig(); } catch { toastFin("Não conseguimos carregar as configurações.", true); return; }
+  const opcCat = (t: string, sel?: string | null) => finCats.filter((c) => c.tipo === t).map((c) => '<option value="' + esc(c.id) + '"' + (c.id === sel ? " selected" : "") + ">" + esc(c.nome) + "</option>").join("");
+  const opcConta = (sel?: string) => finContas.map((c) => '<option value="' + esc(c.id) + '"' + (c.id === sel ? " selected" : "") + ">" + esc(c.nome) + "</option>").join("");
+  const linhaConta = (c?: FinConta) => '<li data-cfg-conta="' + esc(c?.id || "") + '"' + (c ? "" : ' class="nova"') + '><label>Nome<input name="nome" value="' + esc(c?.nome || "") + '" maxlength="60" placeholder="Nova conta"></label>' +
+    '<label>Tipo<select name="tipo"><option value="banco"' + (c?.tipo === "banco" ? " selected" : "") + '>Banco</option><option value="caixa"' + (c?.tipo === "caixa" ? " selected" : "") + ">Caixa</option></select></label>" +
+    '<label>Saldo inicial<input name="saldo_inicial" inputmode="decimal" value="' + esc(c ? paraCampo(c.saldo_inicial) : "") + '" placeholder="0,00"></label>' +
+    '<label>Na data<input name="saldo_inicial_em" type="date" value="' + esc(c?.saldo_inicial_em || hojeLocal()) + '"></label>' +
+    (c ? '<label class="chk"><input type="checkbox" name="ativa"' + (c.ativa ? " checked" : "") + "> ativa</label><span>Saldo hoje: <b>" + brl(c.saldo) + "</b></span>" : "") +
+    '<button type="button" data-cfg-salvar="conta">' + (c ? "Salvar" : "Adicionar") + "</button></li>";
+  $("[data-fin-cfg-contas]").innerHTML = '<ul class="fin-cfg">' + finContas.map((c) => linhaConta(c)).join("") + linhaConta() + "</ul>";
+  const linhaFixa = (f?: FinFixa) => '<li data-cfg-fixa="' + esc(f?.id || "") + '"' + (f ? "" : ' class="nova"') + '><label>Tipo<select name="tipo" data-cfg-tipo><option value="saida"' + (f?.tipo !== "entrada" ? " selected" : "") + '>Saída</option><option value="entrada"' + (f?.tipo === "entrada" ? " selected" : "") + ">Entrada</option></select></label>" +
+    '<label>Descrição<input name="descricao" value="' + esc(f?.descricao || "") + '" maxlength="120" placeholder="Ex.: Aluguel"></label>' +
+    '<label>Categoria<select name="categoria_id">' + opcCat(f?.tipo || "saida", f?.categoria_id) + "</select></label>" +
+    '<label>Conta<select name="conta_id">' + opcConta(f?.conta_id) + "</select></label>" +
+    '<label>Valor<input name="valor" inputmode="decimal" value="' + esc(f ? paraCampo(f.valor) : "") + '" placeholder="0,00"></label>' +
+    '<label>Dia do vencimento<input name="dia" type="number" min="1" max="31" value="' + esc(f?.dia || 10) + '"></label>' +
+    '<label>Pago a<input name="favorecido" value="' + esc(f?.favorecido || "") + '" maxlength="120"></label>' +
+    '<label>Desde<input name="inicio" type="date" value="' + esc(f?.inicio || hojeLocal()) + '"></label>' +
+    '<label>Até (opcional)<input name="fim" type="date" value="' + esc(f?.fim || "") + '"></label>' +
+    (f ? '<label class="chk"><input type="checkbox" name="ativa"' + (f.ativa ? " checked" : "") + "> ativa</label>" : "") +
+    '<button type="button" data-cfg-salvar="fixa">' + (f ? "Salvar" : "Adicionar") + "</button></li>";
+  $("[data-fin-cfg-fixas]").innerHTML = '<ul class="fin-cfg">' + finFixas.map((f) => linhaFixa(f)).join("") + linhaFixa() + "</ul>" +
+    '<div class="linha-botoes"><button class="btn btn-borda btn-sm" type="button" data-fin-gerar>Gerar as contas fixas de ' + esc(nomeMes(finMes).toLowerCase()) + "</button></div>";
+  const linhaCat = (c?: FinCat, tipo = "saida") => '<li data-cfg-cat="' + esc(c?.id || "") + '" data-tipo="' + esc(c?.tipo || tipo) + '"' + (c ? "" : ' class="nova"') + '><label>' + (c ? (c.tipo === "entrada" ? "Entrada" : "Saída") : (tipo === "entrada" ? "Nova entrada" : "Nova saída")) +
+    '<input name="nome" value="' + esc(c?.nome || "") + '" maxlength="60"></label><label>Grupo<input name="grupo" value="' + esc(c?.grupo || "") + '" maxlength="40" list="fin-grupos"></label>' +
+    (c ? '<label class="chk"><input type="checkbox" name="ativa"' + (c.ativa ? " checked" : "") + "> ativa</label>" : "") + '<button type="button" data-cfg-salvar="cat">' + (c ? "Salvar" : "Adicionar") + "</button></li>";
+  const grupos = [...new Set(finCats.map((c) => c.grupo))];
+  $("[data-fin-cfg-cats]").innerHTML = '<datalist id="fin-grupos">' + grupos.map((g) => '<option value="' + esc(g) + '">').join("") + "</datalist>" +
+    '<ul class="fin-cfg">' + finCats.map((c) => linhaCat(c)).join("") + linhaCat(undefined, "entrada") + linhaCat(undefined, "saida") + "</ul>";
+  // Orçamento
+  const ano = finMes.slice(0, 4);
+  try {
+    const o = await api("/admin/fin/orcamento?ano=" + ano);
+    const val = (id: string) => (o.itens as { categoria_id: string; valor_mensal: number }[]).find((x) => x.categoria_id === id)?.valor_mensal || 0;
+    $("[data-fin-cfg-orc]").innerHTML = '<p class="msg">Quanto se espera por mês em ' + esc(ano) + ' (deixe vazio o que não tiver orçamento). A prestação de contas compara com o realizado.</p><form data-fin-orc data-ano="' + esc(ano) + '"><table class="fin-orc cartoes"><thead><tr><th>Categoria</th><th class="valor">Por mês</th></tr></thead><tbody>' +
+      ["saida", "entrada"].map((t) => '<tr><td colspan="2"><b>' + (t === "saida" ? "Saídas" : "Entradas") + "</b></td></tr>" + finCats.filter((c) => c.tipo === t && c.ativa).map((c) => '<tr><td data-rotulo="Categoria">' + esc(c.nome) +
+        ' <small>' + esc(c.grupo) + '</small></td><td data-rotulo="Por mês" class="valor"><input data-orc="' + esc(c.id) + '" inputmode="decimal" value="' + esc(paraCampo(val(c.id))) + '" placeholder="0,00"></td></tr>').join("")).join("") +
+      '</tbody></table><div class="linha-botoes"><button class="btn btn-preto btn-sm" type="submit">Salvar orçamento de ' + esc(ano) + "</button></div></form>";
+  } catch { $("[data-fin-cfg-orc]").innerHTML = '<p class="msg">Não conseguimos carregar o orçamento.</p>'; }
+}
+async function salvarCfg(li: HTMLElement, qual: string) {
+  const v = (n: string) => li.querySelector<HTMLInputElement>('[name="' + n + '"]');
+  try {
+    if (qual === "conta") {
+      const saldo = lerDinheiro(v("saldo_inicial")!.value);
+      if (saldo === null) { toastFin("Saldo inicial escrito errado.", true); return; }
+      await api("/admin/fin/contas", { method: "POST", body: JSON.stringify({ id: li.dataset.cfgConta || undefined, nome: v("nome")!.value, tipo: v("tipo")!.value, saldo_inicial: saldo, saldo_inicial_em: v("saldo_inicial_em")!.value, ativa: v("ativa") ? v("ativa")!.checked : true }) });
+    } else if (qual === "fixa") {
+      const valor = lerDinheiro(v("valor")!.value);
+      if (!valor) { toastFin("Escreva o valor da conta fixa.", true); return; }
+      await api("/admin/fin/recorrencias", { method: "POST", body: JSON.stringify({ id: li.dataset.cfgFixa || undefined, tipo: v("tipo")!.value, descricao: v("descricao")!.value, categoria_id: v("categoria_id")!.value,
+        conta_id: v("conta_id")!.value, valor, dia: v("dia")!.value, favorecido: v("favorecido")!.value, inicio: v("inicio")!.value, fim: v("fim")!.value || null, ativa: v("ativa") ? v("ativa")!.checked : true }) });
+    } else {
+      await api("/admin/fin/categorias", { method: "POST", body: JSON.stringify({ id: li.dataset.cfgCat || undefined, tipo: li.dataset.tipo, nome: v("nome")!.value, grupo: v("grupo")!.value, ativa: v("ativa") ? v("ativa")!.checked : true }) });
+    }
+    toastFin("Salvo."); finConfig();
+  } catch (x) { toastFin(erroFin(x), true); }
+}
+
+/* Eventos da aba */
+$('[data-sec="financeiro"]').addEventListener("click", async (e) => {
+  const alvo = e.target as HTMLElement;
+  const vi = alvo.closest<HTMLElement>("[data-fin-vista]");
+  if (vi) return mostrarFin(vi.dataset.finVista!);
+  const mes = alvo.closest<HTMLElement>("[data-fin-mes]");
+  if (mes) { const [a, m] = finMes.split("-").map(Number); finMes = new Date(Date.UTC(a, m - 1 + Number(mes.dataset.finMes), 1)).toISOString().slice(0, 7); return mostrarFin(finVista); }
+  const nv = alvo.closest<HTMLElement>("[data-fin-novo]");
+  if (nv) return void abrirLanc(undefined, nv.dataset.finNovo);
+  const conc = alvo.closest<HTMLInputElement>("[data-fin-conc]");
+  if (conc) {
+    try { await api("/admin/fin/lancamentos/" + conc.dataset.finConc + "/conciliar", { method: "POST", body: JSON.stringify({ conciliado: conc.checked }) }); }
+    catch (x) { conc.checked = !conc.checked; toastFin(erroFin(x), true); }
+    return;
+  }
+  const ab = alvo.closest<HTMLElement>("[data-fin-abrir]");
+  if (ab) return void abrirLanc(ab.dataset.finAbrir);
+  if (alvo.closest("[data-fin-csv]")) return baixarCsv();
+  if (alvo.closest("[data-fin-imprimir]")) return window.print();
+  if (alvo.closest("[data-fin-culto-limpar]")) return limparCulto();
+  const ce = alvo.closest<HTMLElement>("[data-fin-culto-editar]");
+  if (ce) {
+    const c = finCultosLista.find((x) => x.id === ce.dataset.finCultoEditar)!;
+    limparCulto();
+    for (const k of ["id", "data", "horario", "titulo", "contado_por", "observacoes"]) campoCulto(k).value = c[k] == null ? "" : String(c[k]);
+    for (const k of PARTES_CULTO) campoCulto(k).value = paraCampo(Number(c[k]));
+    $("[data-fin-culto-titulo]").textContent = "Corrigir a contagem de " + dm(c.data);
+    totalCulto(); fCulto.scrollIntoView({ block: "start" });
+    return;
+  }
+  const cx = alvo.closest<HTMLElement>("[data-fin-culto-excluir]");
+  if (cx) {
+    if (!confirm("Excluir esta contagem? Os lançamentos dela saem do caixa e do banco.")) return;
+    try { await api("/admin/fin/cultos/" + cx.dataset.finCultoExcluir + "/excluir", { method: "POST" }); toastFin("Contagem excluída."); finCultos(); }
+    catch (x) { toastFin(erroFin(x), true); }
+    return;
+  }
+  if (alvo.closest("[data-fin-reabrir]")) {
+    if (!confirm("Reabrir " + nomeMes(finMes).toLowerCase() + "? Ele volta a aceitar mudanças.")) return;
+    try { await api("/admin/fin/fechamento/reabrir", { method: "POST", body: JSON.stringify({ mes: finMes }) }); toastFin("Mês reaberto."); finRelatorio(); }
+    catch (x) { toastFin(erroFin(x), true); }
+    return;
+  }
+  if (alvo.closest("[data-fin-gerar]")) {
+    try { const j = await api("/admin/fin/recorrencias/gerar", { method: "POST", body: JSON.stringify({ mes: finMes }) }); toastFin(j.criados ? j.criados + " conta(s) criada(s) em " + nomeMes(finMes).toLowerCase() + "." : "As contas fixas desse mês já estavam criadas."); }
+    catch (x) { toastFin(erroFin(x), true); }
+    return;
+  }
+  const cs = alvo.closest<HTMLElement>("[data-cfg-salvar]");
+  if (cs) return void salvarCfg(cs.closest("li")!, cs.dataset.cfgSalvar!);
+});
+$('[data-sec="financeiro"]').addEventListener("change", (e) => {
+  const t = e.target as HTMLSelectElement;
+  if (t.matches("[data-cfg-tipo]")) {
+    const sel = t.closest("li")!.querySelector<HTMLSelectElement>('[name="categoria_id"]')!;
+    sel.innerHTML = finCats.filter((c) => c.tipo === t.value).map((c) => '<option value="' + esc(c.id) + '">' + esc(c.nome) + "</option>").join("");
+  }
+});
+$('[data-sec="financeiro"]').addEventListener("keydown", (e) => {
+  const tr = (e.target as HTMLElement).closest<HTMLElement>("tr[data-fin-abrir]");
+  if (tr && (e.key === "Enter" || e.key === " ") && !(e.target as HTMLElement).matches("input")) { e.preventDefault(); abrirLanc(tr.dataset.finAbrir); }
+});
+$('[data-sec="financeiro"]').addEventListener("submit", async (e) => {
+  const f = e.target as HTMLFormElement;
+  if (f.matches("[data-fin-fechar-form]")) {
+    e.preventDefault();
+    const extratos: Record<string, number> = {};
+    for (const i of f.querySelectorAll<HTMLInputElement>("[data-conta]")) {
+      if (!i.value.trim()) continue;
+      const v = lerDinheiro(i.value.replace(/^-/, ""));
+      if (v === null) { toastFin("Saldo do extrato escrito errado.", true); return; }
+      extratos[i.dataset.conta!] = i.value.trim().startsWith("-") ? -v : v;
+    }
+    if (!confirm("Fechar " + nomeMes(finMes).toLowerCase() + "? Depois disso o mês não aceita mudanças (só o Super Admin reabre).")) return;
+    try {
+      const j = await api("/admin/fin/fechamento", { method: "POST", body: JSON.stringify({ mes: finMes, extratos, observacoes: (f.elements.namedItem("observacoes") as HTMLInputElement).value }) });
+      const dif = (j.saldos as { extrato: number | null; sistema: number }[]).filter((s) => s.extrato != null && s.extrato !== s.sistema).length;
+      toastFin(dif ? "Mês fechado, mas " + dif + " conta(s) com diferença entre o sistema e o extrato. Confira." : "Mês fechado. Saldos conferem.", dif > 0);
+      finRelatorio();
+    } catch (x) { toastFin(erroFin(x), true); }
+  }
+  if (f.matches("[data-fin-orc]")) {
+    e.preventDefault();
+    const itens: { categoria_id: string; valor_mensal: number }[] = [];
+    for (const i of f.querySelectorAll<HTMLInputElement>("[data-orc]")) {
+      const v = lerDinheiro(i.value);
+      if (v === null) { toastFin("Algum valor do orçamento está escrito errado.", true); i.focus(); return; }
+      itens.push({ categoria_id: i.dataset.orc!, valor_mensal: v });
+    }
+    try { await api("/admin/fin/orcamento", { method: "POST", body: JSON.stringify({ ano: f.dataset.ano, itens }) }); toastFin("Orçamento salvo."); }
+    catch (x) { toastFin(erroFin(x), true); }
+  }
+});
+
 /* ---------- avisos do site (faixa na página inicial) ---------- */
 type Aviso = { id: string; texto: string; botao_texto: string | null; botao_link: string | null; inicio: string; fim: string; ativo: boolean; no_ar: boolean; criado_por: string };
 const formAviso = $<HTMLFormElement>("[data-form-aviso]");
@@ -2078,7 +2617,7 @@ async function mostrar() {
   }
   $("[data-titulo]").classList.toggle("so-login", false);
   const trocar = $<HTMLAnchorElement>("[data-trocar-area]");
-  trocar.hidden = !GESTAO && !eu.perm.pessoas;
+  trocar.hidden = !GESTAO && !eu.perm.pessoas && !eu.perm.financeiro;
   trocar.href = GESTAO ? "/equipe/" : "/gestao/";
   trocar.textContent = GESTAO ? "Painel do ministério" : "Gestão da igreja";
   quem.textContent = "Conectado como " + user.email + " · " + (eu.dono ? "Super Admin (dono)" : NIVEL[eu.nivel] || eu.nivel);

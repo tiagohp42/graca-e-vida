@@ -265,6 +265,62 @@
   .adm .picker input[data-picker-q].ok{border-color:#3d8b4f;background:#f3faf3}
   .adm .esc-toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:50;background:#17120D;color:#fff;border-radius:12px;padding:12px 16px;max-width:min(520px,calc(100vw - 32px));box-shadow:0 10px 30px rgba(0,0,0,.3);font-size:15px;line-height:1.45}
   .adm .esc-toast.alerta{background:#7a2a12}
+  /* Gestão: financeiro */
+  .adm .fin-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}
+  .adm .fin-card{border:1px solid #eee4d2;border-radius:12px;padding:12px 14px;background:#fff}
+  .adm .fin-card small{display:block;color:var(--texto2);font-size:13px}
+  .adm .fin-card b{display:block;font-size:20px;font-variant-numeric:tabular-nums;margin-top:2px}
+  .adm .fin-card.total{background:#17120D;color:#fff;border-color:#17120D}
+  .adm .fin-card.total small{color:#d9cbb0}
+  .adm .pos{color:#1e5b31}.adm .neg{color:#9b1c1c}
+  .adm .fin-card.total .pos{color:#9fe0a8}.adm .fin-card.total .neg{color:#ffb4a8}
+  .adm td.valor,.adm th.valor{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .adm .fin-sit{font-size:12px;font-weight:700;border-radius:999px;padding:2px 8px;white-space:nowrap}
+  .adm .fin-sit.pago{background:#dcefd8;color:#1f4d1c}.adm .fin-sit.aberto{background:#fff1c9;color:#6b4a00}
+  .adm .fin-sit.vencido{background:#fbe3d6;color:#8a3b12}.adm .fin-sit.cancelado{background:#ececec;color:#4a4a4a;text-decoration:line-through}
+  .adm tr.cancelado td{opacity:.6}
+  .adm .fin-filtros{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+  .adm .fin-filtros select,.adm .fin-culto input,.adm .fin-cfg input,.adm .fin-cfg select{font:inherit;font-size:15px;padding:8px 10px;border:1.5px solid var(--borda);border-radius:8px;background:#fff;width:100%;box-sizing:border-box}
+  .adm .fin-filtros .check{display:flex;gap:8px;align-items:center;font-size:14px;padding-bottom:10px}
+  .adm .fin-filtros input[type=checkbox]{width:18px;height:18px;padding:0}
+  .adm .fin-culto{background:#faf5ea;border-radius:12px;padding:12px 14px;margin:6px 0 14px}
+  .adm .fin-culto .esc-sub{margin-top:4px}
+  .adm .grade3{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:8px 0}
+  .adm .grade3 .campo{display:flex;flex-direction:column;gap:6px;min-width:0}
+  .adm .grade3 .largo{grid-column:1/-1}
+  .adm .fin-contagem{width:100%;border-collapse:collapse;margin:8px 0}
+  .adm .fin-contagem th,.adm .fin-contagem td{padding:5px 6px;text-align:left;font-size:15px}
+  .adm .fin-contagem td input{text-align:right;font-size:17px}
+  .adm .fin-contagem tfoot b{font-size:20px}
+  .adm .fin-barra{display:inline-block;height:8px;border-radius:4px;vertical-align:middle;margin-left:6px}
+  .adm .fin-relatorio{background:#fff;border:1px solid #eee4d2;border-radius:12px;padding:16px 18px;margin:10px 0}
+  @media (max-width:560px){.adm .fin-relatorio{padding:12px 10px;overflow-x:auto;max-width:calc(100vw - 72px)}.adm .fin-relatorio table{font-size:12.5px}.adm .fin-relatorio th,.adm .fin-relatorio td{padding:4px 3px}.adm .fin-relatorio td.valor,.adm .fin-relatorio th.valor{white-space:normal}.adm .fin-contagem th,.adm .fin-contagem td{padding:4px 2px;font-size:14px}.adm .fin-contagem td input{font-size:16px;min-width:0}}
+  .adm .fin-relatorio h3{font-family:var(--serif);font-size:24px;margin:0 0 2px}
+  .adm .fin-relatorio h4{margin:18px 0 6px;font-size:15px;text-transform:uppercase;letter-spacing:.04em;color:#4A3F33}
+  .adm .fin-relatorio table{width:100%;border-collapse:collapse;font-size:14px}
+  .adm .fin-relatorio th,.adm .fin-relatorio td{padding:5px 6px;border-bottom:1px solid #f1e9d9;text-align:left}
+  .adm .fin-relatorio tr.grupo td{font-weight:700;background:#faf5ea}
+  .adm .fin-relatorio tr.total td{font-weight:800;border-top:2px solid #17120D}
+  .adm .fin-relatorio .assin{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:40px;font-size:13px;text-align:center}
+  .adm .fin-relatorio .assin span{border-top:1px solid #17120D;padding-top:4px}
+  .adm .fin-cfg{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+  .adm .fin-cfg li{border:1px solid #eee4d2;border-radius:10px;padding:8px 10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px 8px;align-items:end;background:#fff;font-size:13px}
+  .adm .fin-cfg li label{display:flex;flex-direction:column;gap:3px}
+  .adm .fin-cfg li label.chk{flex-direction:row;align-items:center;gap:6px;padding-bottom:8px}
+  .adm .fin-cfg li label.chk input{width:18px;height:18px;padding:0}
+  .adm .fin-cfg li button{font:inherit;font-size:13px;font-weight:700;color:#fff;background:#17120D;border:0;border-radius:8px;padding:9px 12px;cursor:pointer}
+  .adm .fin-cfg li.nova{background:#faf5ea;border-style:dashed}
+  .adm .fin-orc td input{width:120px;text-align:right}
+  dialog.pessoa .fin-tipos{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px}
+  dialog.pessoa .fin-tipos label{display:flex;gap:6px;align-items:center;border:1.5px solid var(--borda);border-radius:999px;padding:8px 14px;cursor:pointer;font-weight:600}
+  dialog.pessoa .fin-tipos label:has(input:checked){background:#17120D;color:#fff;border-color:#17120D}
+  dialog.pessoa .fin-tipos input{width:auto}
+  @media print {
+    .adm-cab,.adm .titulo,.adm [data-abas],.adm [data-status],.adm .fin-nav,.adm .fin-sem-print,.esc-toast{display:none!important}
+    .adm .cartao{box-shadow:none!important;border:0!important;padding:0!important}
+    .adm .fin-relatorio{border:0;padding:0}
+    body{background:#fff!important}
+  }
   .adm .aniv-dias{display:flex;gap:6px;flex-wrap:wrap}
   .adm .aniv-dias .btn[aria-pressed="true"]{background:#17120D;color:#fff;border-color:#17120D}
   .adm .aniv{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
@@ -462,6 +518,112 @@
         </div>
       </div>
       <div class="esc-toast" data-esc-toast role="status" hidden></div>
+    </section>
+
+    <!-- Gestão da igreja (/gestao/, Tesouraria e Super): financeiro -->
+    <section class="equipe" data-sec="financeiro" hidden>
+      <div class="cartao">
+        <div class="pes-topo fin-nav">
+          <h2>Financeiro</h2>
+          <div class="esc-vista" role="group" aria-label="Partes do financeiro">
+            <button class="btn btn-borda btn-sm" type="button" data-fin-vista="painel">Painel</button>
+            <button class="btn btn-borda btn-sm" type="button" data-fin-vista="lancamentos">Lançamentos</button>
+            <button class="btn btn-borda btn-sm" type="button" data-fin-vista="cultos">Contagem do culto</button>
+            <button class="btn btn-borda btn-sm" type="button" data-fin-vista="relatorio">Prestação de contas</button>
+            <button class="btn btn-borda btn-sm" type="button" data-fin-vista="config">Configurações</button>
+          </div>
+        </div>
+
+        <!-- Painel -->
+        <div data-fin-v="painel" hidden>
+          <div class="linha-botoes fin-sem-print">
+            <button class="btn btn-preto btn-sm" type="button" data-fin-novo="entrada">+ Entrada</button>
+            <button class="btn btn-preto btn-sm" type="button" data-fin-novo="saida">+ Saída</button>
+            <button class="btn btn-borda btn-sm" type="button" data-fin-novo="transferencia">+ Transferência</button>
+            <button class="btn btn-ouro btn-sm" type="button" data-fin-vista="cultos">Contagem do culto</button>
+          </div>
+          <div class="fin-cards" data-fin-saldos></div>
+          <div class="fin-cards" data-fin-mes></div>
+          <h3 class="esc-sub">Contas vencidas e dos próximos 15 dias</h3>
+          <div data-fin-abertos></div>
+          <h3 class="esc-sub">Últimos 12 meses</h3>
+          <div class="tabela" data-fin-serie></div>
+        </div>
+
+        <!-- Lançamentos -->
+        <div data-fin-v="lancamentos" hidden>
+          <div class="esc-mes fin-sem-print"><button class="btn btn-borda btn-sm" type="button" data-fin-mes="-1" aria-label="Mês anterior">‹</button><b data-fin-mes-nome></b><button class="btn btn-borda btn-sm" type="button" data-fin-mes="1" aria-label="Próximo mês">›</button></div>
+          <form class="esc-novo fin-filtros" data-fin-filtros>
+            <div class="campo"><label class="lbl" for="ff-sit">Situação</label><select id="ff-sit" name="situacao"><option value="">Todos</option><option value="pagos">Pagos e recebidos</option><option value="abertos">Em aberto</option><option value="vencidos">Vencidos</option><option value="cancelados">Cancelados</option></select></div>
+            <div class="campo"><label class="lbl" for="ff-tipo">Tipo</label><select id="ff-tipo" name="tipo"><option value="">Todos</option><option value="entrada">Entradas</option><option value="saida">Saídas</option><option value="transferencia">Transferências</option></select></div>
+            <div class="campo"><label class="lbl" for="ff-conta">Conta</label><select id="ff-conta" name="conta" data-fin-contas-sel><option value="">Todas</option></select></div>
+            <div class="campo"><label class="lbl" for="ff-cat">Categoria</label><select id="ff-cat" name="categoria" data-fin-cats-sel><option value="">Todas</option></select></div>
+            <div class="campo"><label class="lbl" for="ff-q">Buscar</label><input id="ff-q" name="q" type="search" placeholder="Descrição, favorecido, nota" maxlength="60"></div>
+            <div class="campo"><label class="check"><input type="checkbox" name="todos_meses"> Todos os meses</label></div>
+          </form>
+          <div class="linha-botoes fin-sem-print">
+            <button class="btn btn-preto btn-sm" type="button" data-fin-novo="entrada">+ Entrada</button>
+            <button class="btn btn-preto btn-sm" type="button" data-fin-novo="saida">+ Saída</button>
+            <button class="btn btn-borda btn-sm" type="button" data-fin-novo="transferencia">+ Transferência</button>
+            <button class="btn btn-borda btn-sm" type="button" data-fin-csv>Baixar planilha (CSV)</button>
+          </div>
+          <div class="fin-cards" data-fin-totais></div>
+          <div class="tabela" data-fin-lista></div>
+        </div>
+
+        <!-- Contagem do culto -->
+        <div data-fin-v="cultos" hidden>
+          <form class="fin-culto" data-fin-culto novalidate>
+            <input type="hidden" name="id">
+            <h3 class="esc-sub" data-fin-culto-titulo>Contagem do culto</h3>
+            <p class="msg">Some o que foi contado e o que entrou por Pix durante o culto. Sem nomes: só os totais. O dinheiro entra no <b>caixa</b> e o Pix no <b>banco</b>.</p>
+            <div class="grade3">
+              <div class="campo"><label class="lbl" for="fc-data">Data do culto</label><input id="fc-data" name="data" type="date" required></div>
+              <div class="campo"><label class="lbl" for="fc-hora">Horário</label><input id="fc-hora" name="horario" value="19h" maxlength="20"></div>
+              <div class="campo"><label class="lbl" for="fc-tit">Culto</label><input id="fc-tit" name="titulo" value="Culto de celebração" maxlength="80" list="esc-titulos"></div>
+            </div>
+            <table class="fin-contagem">
+              <thead><tr><th></th><th>Dinheiro</th><th>Pix</th></tr></thead>
+              <tbody>
+                <tr><th>Dízimos</th><td><input name="dizimos_dinheiro" inputmode="decimal" placeholder="0,00" data-dinheiro></td><td><input name="dizimos_pix" inputmode="decimal" placeholder="0,00" data-dinheiro></td></tr>
+                <tr><th>Ofertas</th><td><input name="ofertas_dinheiro" inputmode="decimal" placeholder="0,00" data-dinheiro></td><td><input name="ofertas_pix" inputmode="decimal" placeholder="0,00" data-dinheiro></td></tr>
+                <tr><th>Ofertas missionárias</th><td><input name="missoes_dinheiro" inputmode="decimal" placeholder="0,00" data-dinheiro></td><td><input name="missoes_pix" inputmode="decimal" placeholder="0,00" data-dinheiro></td></tr>
+              </tbody>
+              <tfoot><tr><th>Total</th><td colspan="2"><b data-fin-culto-total>R$ 0,00</b></td></tr></tfoot>
+            </table>
+            <div class="grade3">
+              <div class="campo"><label class="lbl" for="fc-por">Quem contou <span class="opc">(o ideal é duas pessoas)</span></label><input id="fc-por" name="contado_por" maxlength="120" placeholder="Ex.: Ana e Beto"></div>
+              <div class="campo largo"><label class="lbl" for="fc-obs">Observações</label><input id="fc-obs" name="observacoes" maxlength="300"></div>
+            </div>
+            <div class="linha-botoes"><button class="btn btn-preto btn-sm" type="submit">Salvar contagem</button><button class="btn btn-borda btn-sm" type="button" data-fin-culto-limpar>Nova contagem</button></div>
+          </form>
+          <div class="esc-mes"><button class="btn btn-borda btn-sm" type="button" data-fin-mes="-1" aria-label="Mês anterior">‹</button><b data-fin-mes-nome></b><button class="btn btn-borda btn-sm" type="button" data-fin-mes="1" aria-label="Próximo mês">›</button></div>
+          <div class="tabela" data-fin-cultos></div>
+        </div>
+
+        <!-- Prestação de contas (relatório do mês, para imprimir) -->
+        <div data-fin-v="relatorio" hidden>
+          <div class="esc-mes fin-sem-print"><button class="btn btn-borda btn-sm" type="button" data-fin-mes="-1" aria-label="Mês anterior">‹</button><b data-fin-mes-nome></b><button class="btn btn-borda btn-sm" type="button" data-fin-mes="1" aria-label="Próximo mês">›</button></div>
+          <div class="linha-botoes fin-sem-print"><button class="btn btn-preto btn-sm" type="button" data-fin-imprimir>Imprimir ou salvar em PDF</button><button class="btn btn-borda btn-sm" type="button" data-fin-csv>Baixar lançamentos (CSV)</button></div>
+          <div class="fin-relatorio" data-fin-relatorio></div>
+          <div class="fin-sem-print" data-fin-fechamento></div>
+        </div>
+
+        <!-- Configurações -->
+        <div data-fin-v="config" hidden>
+          <h3 class="esc-sub">Contas</h3>
+          <p class="msg">O saldo inicial é o dinheiro que havia em cada conta no dia em que a igreja começou a usar o sistema. Depois do primeiro mês fechado, ele não muda mais.</p>
+          <div data-fin-cfg-contas></div>
+          <h3 class="esc-sub">Contas fixas (todo mês)</h3>
+          <p class="msg">Aluguel, luz, internet, prebenda… Elas aparecem sozinhas como contas a pagar do mês, com o valor previsto (dá para ajustar na hora de pagar).</p>
+          <div data-fin-cfg-fixas></div>
+          <h3 class="esc-sub">Orçamento do ano</h3>
+          <div data-fin-cfg-orc></div>
+          <h3 class="esc-sub">Categorias</h3>
+          <div data-fin-cfg-cats></div>
+        </div>
+      </div>
+      <div class="esc-toast" data-fin-toast role="status" hidden></div>
     </section>
 
     <!-- Gestão da igreja (/gestao/, Super e Admin): aniversariantes -->
@@ -806,6 +968,44 @@
       </div>
     </div>
   </div>
+</dialog>
+<!-- Lançamento do financeiro: entrada, saída ou transferência -->
+<dialog class="ficha pessoa" data-fin-dlg aria-label="Lançamento">
+  <form data-fin-form novalidate>
+    <div class="topo-ficha"><h2 data-fin-titulo>Lançamento</h2><button class="btn btn-borda btn-sm" type="button" data-fin-fechar>Fechar</button></div>
+    <p class="msg-erro topo" data-fin-erro hidden role="status"></p>
+    <div class="corpo">
+      <input type="hidden" name="id">
+      <p class="msg" data-fin-sub hidden></p>
+      <div class="fin-tipos" role="radiogroup" aria-label="Tipo">
+        <label><input type="radio" name="tipo" value="saida" checked> Saída</label>
+        <label><input type="radio" name="tipo" value="entrada"> Entrada</label>
+        <label><input type="radio" name="tipo" value="transferencia"> Transferência</label>
+      </div>
+      <div class="grade">
+        <div class="campo largo"><label class="lbl" for="fl-desc">Descrição *</label><input id="fl-desc" name="descricao" maxlength="160" required placeholder="Ex.: Conta de luz de novembro"></div>
+        <div class="campo"><label class="lbl" for="fl-valor">Valor (R$) *</label><input id="fl-valor" name="valor" inputmode="decimal" required placeholder="0,00" data-dinheiro></div>
+        <div class="campo" data-fin-so="cat"><label class="lbl" for="fl-cat">Categoria *</label><select id="fl-cat" name="categoria_id"></select></div>
+        <div class="campo"><label class="lbl" for="fl-conta" data-fin-conta-lbl>Conta *</label><select id="fl-conta" name="conta_id" data-fin-contas-ativas></select></div>
+        <div class="campo" data-fin-so="transf" hidden><label class="lbl" for="fl-dest">Para a conta *</label><select id="fl-dest" name="conta_destino_id" data-fin-contas-ativas></select></div>
+        <div class="campo" data-fin-so="cat"><label class="lbl" for="fl-fav" data-fin-fav-lbl>Pago a</label><input id="fl-fav" name="favorecido" maxlength="120" placeholder="Empresa ou pessoa"></div>
+        <div class="campo largo"><label class="check"><input type="checkbox" name="ja_pago" checked> <span data-fin-pago-lbl>Já foi pago</span></label></div>
+        <div class="campo" data-fin-so="pago"><label class="lbl" for="fl-data" data-fin-data-lbl>Data do pagamento *</label><input id="fl-data" name="data" type="date"></div>
+        <div class="campo"><label class="lbl" for="fl-venc">Vencimento <span class="opc" data-fin-venc-opc>(opcional)</span></label><input id="fl-venc" name="vencimento" type="date"></div>
+        <div class="campo"><label class="lbl" for="fl-forma">Forma</label><select id="fl-forma" name="forma"><option value="">—</option><option value="pix">Pix</option><option value="dinheiro">Dinheiro</option><option value="boleto">Boleto</option><option value="cartao">Cartão</option><option value="transferencia">Transferência/TED</option><option value="debito_automatico">Débito automático</option><option value="cheque">Cheque</option><option value="outro">Outro</option></select></div>
+        <div class="campo"><label class="lbl" for="fl-doc">Nº da nota ou recibo</label><input id="fl-doc" name="documento" maxlength="60"></div>
+        <div class="campo largo"><label class="lbl" for="fl-obs">Observações</label><input id="fl-obs" name="observacoes" maxlength="500"></div>
+        <div class="campo largo"><label class="check"><input type="checkbox" name="conciliado"> Conferido com o extrato do banco</label></div>
+        <div class="campo largo"><label class="lbl" for="fl-arq">Comprovante <span class="opc">(foto ou PDF, até 8 MB)</span></label><input id="fl-arq" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" data-fin-arquivo><span data-fin-comp-atual></span></div>
+      </div>
+    </div>
+    <div class="rodape-ficha">
+      <button class="btn btn-preto btn-sm" type="submit" data-fin-salvar>Salvar</button>
+      <button class="btn btn-ouro btn-sm" type="button" data-fin-pagar hidden>Marcar como pago hoje</button>
+      <span class="esp"></span>
+      <button class="btn btn-borda btn-sm perigo" type="button" data-fin-cancelar hidden>Cancelar lançamento</button>
+    </div>
+  </form>
 </dialog>
 <script src="/js/config.js"></script>
 <script type="module" src="/js/admin.js"></script>

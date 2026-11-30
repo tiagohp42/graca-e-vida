@@ -30,6 +30,11 @@
  *                 POST /admin/ministerios/:id/funcoes, /admin/ministerios/:id/membros, /admin/escala/eventos,
  *                      /admin/escala/domingos, /admin/escala/eventos/:id/excluir, /admin/escala/eventos/:id/itens,
  *                      /admin/escala/itens/:id, /admin/escala/indisponivel, /admin/escala/indisponivel/:id/excluir
+ *   Financeiro (perm.financeiro: Tesouraria e Super): GET /admin/fin/config, /admin/fin/painel, /admin/fin/lancamentos[?mes,conta,categoria,tipo,situacao,q],
+ *        /admin/fin/lancamentos/:id, /admin/fin/lancamentos/:id/comprovante, /admin/fin/cultos?mes, /admin/fin/relatorio?mes, /admin/fin/orcamento?ano
+ *        POST /admin/fin/contas, /admin/fin/categorias, /admin/fin/recorrencias, /admin/fin/recorrencias/gerar, /admin/fin/lancamentos,
+ *             /admin/fin/lancamentos/:id/{pagar,cancelar,conciliar,comprovante}, /admin/fin/cultos, /admin/fin/cultos/:id/excluir,
+ *             /admin/fin/orcamento, /admin/fin/fechamento, /admin/fin/fechamento/reabrir (só Super)
  */
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
@@ -59,6 +64,8 @@ const realtime = createRealtime({
 });
 
 const files = new Files({ adapter: neon({ bucket: "assets" }) });
+// Comprovantes do financeiro: bucket privado, aberto só por link temporário para Tesouraria e Super
+const comprovantes = new Files({ adapter: neon({ bucket: "financeiro" }) });
 // Artes dos eventos: bucket público, lido direto pelo site
 const artes = new Files({ adapter: neon({ bucket: "eventos" }) });
 
@@ -174,18 +181,19 @@ type Permissoes = {
   usuarios: boolean;      // gerenciar a equipe (só super)
   devocionais: boolean;   // escrever e agendar a Graça Diária
   pessoas: boolean;       // cadastro de pessoas e famílias (gestão)
+  financeiro: boolean;    // financeiro da igreja (só Tesouraria e Super)
 };
 type Admin = Usuario & { super: boolean; dono: boolean; nivel: Nivel; perm: Permissoes };
 
 const NIVEIS: Record<Nivel, Permissoes> = {
-  super: { tabelas: ["oracao", "visitantes", "inscricoes"], mural: true, eventos: true, exportar: true, usuarios: true, devocionais: true, pessoas: true },
-  admin: { tabelas: ["oracao", "visitantes", "inscricoes"], mural: true, eventos: true, exportar: true, usuarios: false, devocionais: true, pessoas: true },
-  editor: { tabelas: ["oracao"], mural: true, eventos: true, exportar: false, usuarios: false, devocionais: false, pessoas: false },
-  tesouraria: { tabelas: ["inscricoes"], mural: false, eventos: false, exportar: true, usuarios: false, devocionais: false, pessoas: false },
-  lider: { tabelas: ["visitantes"], mural: false, eventos: false, exportar: false, usuarios: false, devocionais: false, pessoas: false },
-  midia: { tabelas: [], mural: false, eventos: true, exportar: false, usuarios: false, devocionais: false, pessoas: false },
+  super: { tabelas: ["oracao", "visitantes", "inscricoes"], mural: true, eventos: true, exportar: true, usuarios: true, devocionais: true, pessoas: true, financeiro: true },
+  admin: { tabelas: ["oracao", "visitantes", "inscricoes"], mural: true, eventos: true, exportar: true, usuarios: false, devocionais: true, pessoas: true, financeiro: false },
+  editor: { tabelas: ["oracao"], mural: true, eventos: true, exportar: false, usuarios: false, devocionais: false, pessoas: false, financeiro: false },
+  tesouraria: { tabelas: ["inscricoes"], mural: false, eventos: false, exportar: true, usuarios: false, devocionais: false, pessoas: false, financeiro: true },
+  lider: { tabelas: ["visitantes"], mural: false, eventos: false, exportar: false, usuarios: false, devocionais: false, pessoas: false, financeiro: false },
+  midia: { tabelas: [], mural: false, eventos: true, exportar: false, usuarios: false, devocionais: false, pessoas: false, financeiro: false },
   // Graça Diária (Felipe): só escreve e agenda os devocionais
-  conteudo: { tabelas: [], mural: false, eventos: false, exportar: false, usuarios: false, devocionais: true, pessoas: false },
+  conteudo: { tabelas: [], mural: false, eventos: false, exportar: false, usuarios: false, devocionais: true, pessoas: false, financeiro: false },
 };
 const NOMES_NIVEL = Object.keys(NIVEIS) as Nivel[];
 
@@ -1813,6 +1821,522 @@ app.post("/admin/escala/indisponivel/:id/excluir", podePessoas, async (c) => {
   const { rows: [r] } = await pool.query("DELETE FROM escala_indisponivel WHERE id = $1 RETURNING pessoa_id::text", [id]);
   if (!r) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
   await registrar(quem(c), "tirou indisponibilidade", "pessoa nº " + r.pessoa_id);
+  return c.json({ ok: true });
+});
+
+/* ---------- gestão: financeiro (Tesouraria e Super) ----------
+   Valores em centavos. Nada é apagado: lançamento errado é cancelado com motivo.
+   Mês fechado (fin_fechamentos) não aceita lançamento novo, edição, pagamento nem cancelamento; só o Super reabre.
+   Lançamento sem "data" está em aberto (conta a pagar/receber, pelo vencimento). */
+const podeFin = async (c: Context, next: () => Promise<void>) => {
+  if (!quem(c).perm.financeiro) return c.json({ ok: false, erro: "sem-permissao" }, 403);
+  await next();
+};
+const FORMAS = ["dinheiro", "pix", "boleto", "cartao", "transferencia", "debito_automatico", "cheque", "outro"];
+const TIPOS_LANC = ["entrada", "saida", "transferencia"];
+const COMPROVANTE_TIPOS: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" };
+const COMPROVANTE_MAX = 8 * 1024 * 1024;
+// Centavos: inteiro positivo até R$ 1 bilhão
+const centavos = (v: unknown) => { const n = Number(v); return Number.isInteger(n) && n > 0 && n <= 1e11 ? n : null; };
+const centavosOuZero = (v: unknown) => { const n = Number(v ?? 0); return Number.isInteger(n) && n >= 0 && n <= 1e11 ? n : null; };
+const primeiroDia = (d: string) => d.slice(0, 7) + "-01";
+// Saldo de cada conta até uma data (inclusive), contando só o que foi pago/recebido e não cancelado
+const SQL_SALDOS = `SELECT c.id::text, c.nome, c.tipo, c.ativa, c.saldo_inicial::bigint AS saldo_inicial, to_char(c.saldo_inicial_em, 'YYYY-MM-DD') AS saldo_inicial_em,
+    (c.saldo_inicial + COALESCE((SELECT sum(CASE WHEN l.tipo = 'entrada' THEN l.valor WHEN l.tipo = 'saida' THEN -l.valor
+        WHEN l.conta_id = c.id THEN -l.valor ELSE l.valor END)
+      FROM fin_lancamentos l WHERE (l.conta_id = c.id OR l.conta_destino_id = c.id) AND l.cancelado_em IS NULL
+        AND l.data IS NOT NULL AND l.data >= c.saldo_inicial_em AND l.data <= $1::date), 0))::bigint AS saldo
+  FROM fin_contas c ORDER BY c.ordem, c.nome`;
+const numerico = <T extends Record<string, unknown>>(r: T, ...k: string[]) => { for (const x of k) if (r[x] != null) (r as Record<string, unknown>)[x] = Number(r[x]); return r; };
+async function mesFechado(db: { query: typeof pool.query }, ...datas: (string | null | undefined)[]) {
+  const meses = [...new Set(datas.filter(Boolean).map((d) => primeiroDia(d!)))];
+  if (!meses.length) return false;
+  const { rows } = await db.query("SELECT 1 FROM fin_fechamentos WHERE mes = ANY($1::date[]) LIMIT 1", [meses]);
+  return rows.length > 0;
+}
+// Cria as contas fixas do mês que ainda não existem (não recria as canceladas)
+async function gerarRecorrencias(mes: string, email: string) {
+  const ini = mes + "-01";
+  const { rows } = await pool.query(
+    `INSERT INTO fin_lancamentos (tipo, conta_id, categoria_id, descricao, favorecido, valor, vencimento, forma, recorrencia_id, competencia, criado_por)
+     SELECT r.tipo, r.conta_id, r.categoria_id, r.descricao, r.favorecido, r.valor,
+       ($1::date + (LEAST(r.dia, extract(day FROM ($1::date + interval '1 month' - interval '1 day'))::int) - 1)),
+       r.forma, r.id, $1::date, $2
+     FROM fin_recorrencias r
+     WHERE r.ativa AND r.inicio < ($1::date + interval '1 month') AND (r.fim IS NULL OR r.fim >= $1::date)
+       AND NOT EXISTS (SELECT 1 FROM fin_fechamentos f WHERE f.mes = $1::date)
+     ON CONFLICT (recorrencia_id, competencia) DO NOTHING RETURNING id`, [ini, email]);
+  return rows.length;
+}
+
+// Tudo que as telas precisam para montar os formulários: contas (com saldo de hoje), categorias e contas fixas
+app.get("/admin/fin/config", podeFin, async (c) => {
+  const hoje = hojeBrasilia();
+  const [{ rows: contas }, { rows: categorias }, { rows: recorrencias }] = await Promise.all([
+    pool.query(SQL_SALDOS, [hoje]),
+    pool.query("SELECT id::text, tipo, nome, grupo, ativa, ordem FROM fin_categorias ORDER BY tipo, ordem, nome"),
+    pool.query(`SELECT r.id::text, r.tipo, r.descricao, r.categoria_id::text, r.conta_id::text, r.valor::bigint AS valor, r.dia, r.favorecido, r.forma,
+        to_char(r.inicio, 'YYYY-MM-DD') AS inicio, to_char(r.fim, 'YYYY-MM-DD') AS fim, r.ativa FROM fin_recorrencias r ORDER BY r.ativa DESC, r.dia, r.descricao`),
+  ]);
+  return c.json({ ok: true, hoje, contas: contas.map((x) => numerico(x, "saldo", "saldo_inicial")), categorias, recorrencias: recorrencias.map((x) => numerico(x, "valor")) });
+});
+
+app.post("/admin/fin/contas", podeFin, async (c) => {
+  const a = quem(c);
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const nome = txt(d.nome, 60), tipo = umDe(d.tipo, ["banco", "caixa"]);
+  const saldo = Number(d.saldo_inicial ?? 0), em = data(d.saldo_inicial_em) || hojeBrasilia();
+  if (nome.length < 2 || !tipo || !Number.isInteger(saldo) || Math.abs(saldo) > 1e11) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  const id = soId(d.id);
+  try {
+    if (id) {
+      const { rows: [atual] } = await pool.query("SELECT saldo_inicial::bigint AS s, to_char(saldo_inicial_em, 'YYYY-MM-DD') AS em FROM fin_contas WHERE id = $1", [id]);
+      if (!atual) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+      // Mudar o saldo inicial muda todos os saldos: não pode se já houver mês fechado
+      if ((Number(atual.s) !== saldo || atual.em !== em) && (await pool.query("SELECT 1 FROM fin_fechamentos LIMIT 1")).rows.length)
+        return c.json({ ok: false, erro: "mes-fechado" }, 409);
+      await pool.query("UPDATE fin_contas SET nome=$2, tipo=$3, saldo_inicial=$4, saldo_inicial_em=$5, ativa=$6 WHERE id=$1", [id, nome, tipo, saldo, em, d.ativa !== false]);
+      await registrar(a, "editou conta do financeiro", "conta nº " + id, { saldo_inicial: saldo, em });
+      return c.json({ ok: true, id });
+    }
+    const { rows: [n] } = await pool.query(
+      "INSERT INTO fin_contas (nome, tipo, saldo_inicial, saldo_inicial_em, ordem) VALUES ($1,$2,$3,$4,(SELECT COALESCE(max(ordem),0)+1 FROM fin_contas)) RETURNING id::text",
+      [nome, tipo, saldo, em]);
+    await registrar(a, "criou conta do financeiro", "conta nº " + n.id, { saldo_inicial: saldo, em });
+    return c.json({ ok: true, id: n.id });
+  } catch (e) {
+    if ((e as { code?: string }).code === "23505") return c.json({ ok: false, erro: "nome-repetido" }, 409);
+    throw e;
+  }
+});
+
+app.post("/admin/fin/categorias", podeFin, async (c) => {
+  const a = quem(c);
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const nome = txt(d.nome, 60), tipo = umDe(d.tipo, ["entrada", "saida"]), grupo = txt(d.grupo, 40) || "Outras";
+  if (nome.length < 2 || !tipo) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  const id = soId(d.id);
+  try {
+    if (id) {
+      const { rowCount } = await pool.query("UPDATE fin_categorias SET nome=$2, grupo=$3, ativa=$4 WHERE id=$1", [id, nome, grupo, d.ativa !== false]);
+      if (!rowCount) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+      await registrar(a, "editou categoria do financeiro", "categoria nº " + id);
+      return c.json({ ok: true, id });
+    }
+    const { rows: [n] } = await pool.query(
+      "INSERT INTO fin_categorias (tipo, nome, grupo, ordem) VALUES ($1,$2,$3,(SELECT COALESCE(max(ordem),0)+1 FROM fin_categorias WHERE tipo=$1)) RETURNING id::text", [tipo, nome, grupo]);
+    await registrar(a, "criou categoria do financeiro", "categoria nº " + n.id);
+    return c.json({ ok: true, id: n.id });
+  } catch (e) {
+    if ((e as { code?: string }).code === "23505") return c.json({ ok: false, erro: "nome-repetido" }, 409);
+    throw e;
+  }
+});
+
+app.post("/admin/fin/recorrencias", podeFin, async (c) => {
+  const a = quem(c);
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const tipo = umDe(d.tipo, ["entrada", "saida"]), descricao = txt(d.descricao, 120), valor = centavos(d.valor);
+  const dia = parseInt(String(d.dia ?? ""), 10), cat = soId(d.categoria_id), conta = soId(d.conta_id);
+  if (!tipo || descricao.length < 2 || !valor || !(dia >= 1 && dia <= 31) || !cat || !conta) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  const { rows: [ct] } = await pool.query("SELECT tipo FROM fin_categorias WHERE id = $1", [cat]);
+  if (!ct || ct.tipo !== tipo) return c.json({ ok: false, erro: "categoria-errada" }, 400);
+  const valores = [tipo, descricao, cat, conta, valor, dia, txt(d.favorecido, 120) || null, umDe(d.forma, FORMAS), data(d.inicio) || hojeBrasilia(), data(d.fim), d.ativa !== false];
+  const id = soId(d.id);
+  try {
+    if (id) {
+      const { rowCount } = await pool.query(
+        "UPDATE fin_recorrencias SET tipo=$2, descricao=$3, categoria_id=$4, conta_id=$5, valor=$6, dia=$7, favorecido=$8, forma=$9, inicio=$10, fim=$11, ativa=$12 WHERE id=$1", [id, ...valores]);
+      if (!rowCount) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+      await registrar(a, "editou conta fixa", "conta fixa nº " + id, { valor });
+      return c.json({ ok: true, id });
+    }
+    const { rows: [n] } = await pool.query(
+      `INSERT INTO fin_recorrencias (tipo, descricao, categoria_id, conta_id, valor, dia, favorecido, forma, inicio, fim, ativa, criado_por)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id::text`, [...valores, a.email]);
+    await registrar(a, "criou conta fixa", "conta fixa nº " + n.id, { valor });
+    return c.json({ ok: true, id: n.id });
+  } catch (e) {
+    if ((e as { code?: string }).code === "23503") return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+    throw e;
+  }
+});
+
+app.post("/admin/fin/recorrencias/gerar", podeFin, async (c) => {
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const mes = mesOk(d.mes);
+  if (!mes) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  const criados = await gerarRecorrencias(mes, quem(c).email);
+  if (criados) await registrar(quem(c), "gerou as contas fixas do mês", "mês " + mes, { criados });
+  return c.json({ ok: true, criados });
+});
+
+// Painel: saldos de hoje, resultado do mês, contas vencidas e a vencer, e os últimos 12 meses
+app.get("/admin/fin/painel", podeFin, async (c) => {
+  const a = quem(c);
+  const hoje = hojeBrasilia(), mes = hoje.slice(0, 7);
+  // As contas fixas do mês atual e do próximo aparecem sozinhas
+  const prox = new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5, 7), 1)).toISOString().slice(0, 7);
+  await gerarRecorrencias(mes, a.email);
+  await gerarRecorrencias(prox, a.email);
+  const [{ rows: contas }, { rows: [res] }, { rows: abertos }, { rows: serie }] = await Promise.all([
+    pool.query(SQL_SALDOS, [hoje]),
+    pool.query(`SELECT COALESCE(sum(valor) FILTER (WHERE tipo='entrada'),0)::bigint AS entradas, COALESCE(sum(valor) FILTER (WHERE tipo='saida'),0)::bigint AS saidas
+      FROM fin_lancamentos WHERE cancelado_em IS NULL AND data >= $1::date AND data < ($1::date + interval '1 month')`, [mes + "-01"]),
+    pool.query(`SELECT l.id::text, l.tipo, l.descricao, l.favorecido, l.valor::bigint AS valor, to_char(l.vencimento, 'YYYY-MM-DD') AS vencimento, cat.nome AS categoria,
+        (l.vencimento < $1::date) AS vencido
+      FROM fin_lancamentos l LEFT JOIN fin_categorias cat ON cat.id = l.categoria_id
+      WHERE l.data IS NULL AND l.cancelado_em IS NULL AND l.vencimento <= $1::date + 15 ORDER BY l.vencimento, l.id LIMIT 50`, [hoje]),
+    pool.query(`SELECT to_char(m, 'YYYY-MM') AS mes,
+        COALESCE((SELECT sum(valor) FROM fin_lancamentos WHERE tipo='entrada' AND cancelado_em IS NULL AND data >= m AND data < m + interval '1 month'),0)::bigint AS entradas,
+        COALESCE((SELECT sum(valor) FROM fin_lancamentos WHERE tipo='saida' AND cancelado_em IS NULL AND data >= m AND data < m + interval '1 month'),0)::bigint AS saidas
+      FROM generate_series(date_trunc('month', $1::date) - interval '11 months', date_trunc('month', $1::date), interval '1 month') m ORDER BY m`, [hoje]),
+  ]);
+  return c.json({ ok: true, hoje, mes, contas: contas.map((x) => numerico(x, "saldo", "saldo_inicial")), mes_entradas: Number(res.entradas), mes_saidas: Number(res.saidas),
+    abertos: abertos.map((x) => numerico(x, "valor")), serie: serie.map((x) => numerico(x, "entradas", "saidas")) });
+});
+
+const SQL_LANC = `SELECT l.id::text, l.tipo, l.conta_id::text, co.nome AS conta, l.conta_destino_id::text, cd.nome AS conta_destino,
+    l.categoria_id::text, cat.nome AS categoria, cat.grupo, l.descricao, l.favorecido, l.valor::bigint AS valor,
+    to_char(l.vencimento, 'YYYY-MM-DD') AS vencimento, to_char(l.data, 'YYYY-MM-DD') AS data, l.forma, l.documento, l.observacoes,
+    (l.comprovante_chave IS NOT NULL) AS tem_comprovante, l.culto_id::text, l.recorrencia_id::text, l.conciliado,
+    to_char(l.cancelado_em AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS cancelado_em, l.cancelado_motivo, l.criado_por, l.atualizado_por
+  FROM fin_lancamentos l JOIN fin_contas co ON co.id = l.conta_id LEFT JOIN fin_contas cd ON cd.id = l.conta_destino_id
+  LEFT JOIN fin_categorias cat ON cat.id = l.categoria_id`;
+
+// Lançamentos do mês (pela data de pagamento ou, se em aberto, pelo vencimento), com filtros
+app.get("/admin/fin/lancamentos", podeFin, async (c) => {
+  const where: string[] = [], params: unknown[] = [];
+  const p = (v: unknown) => { params.push(v); return "$" + params.length; };
+  const mes = mesOk(c.req.query("mes"));
+  if (mes) { const x = p(mes + "-01"); where.push(`COALESCE(l.data, l.vencimento) >= ${x}::date AND COALESCE(l.data, l.vencimento) < (${x}::date + interval '1 month')`); }
+  const conta = soId(c.req.query("conta"));
+  if (conta) { const x = p(conta); where.push(`(l.conta_id = ${x} OR l.conta_destino_id = ${x})`); }
+  const cat = soId(c.req.query("categoria"));
+  if (cat) where.push("l.categoria_id = " + p(cat));
+  const tipo = umDe(c.req.query("tipo"), TIPOS_LANC);
+  if (tipo) where.push("l.tipo = " + p(tipo));
+  const sit = c.req.query("situacao") || "";
+  if (sit === "cancelados") where.push("l.cancelado_em IS NOT NULL");
+  else {
+    where.push("l.cancelado_em IS NULL");
+    if (sit === "pagos") where.push("l.data IS NOT NULL");
+    if (sit === "abertos") where.push("l.data IS NULL");
+    if (sit === "vencidos") where.push(`l.data IS NULL AND l.vencimento < ${p(hojeBrasilia())}::date`);
+  }
+  const termo = txt(c.req.query("q"), 60);
+  if (termo) { const x = p("%" + termo.replace(/[%_\\]/g, "\\$&") + "%"); where.push(`(l.descricao ILIKE ${x} OR l.favorecido ILIKE ${x} OR l.documento ILIKE ${x})`); }
+  const { rows } = await pool.query(SQL_LANC + (where.length ? " WHERE " + where.join(" AND ") : "") +
+    " ORDER BY COALESCE(l.data, l.vencimento) DESC, l.id DESC LIMIT 1000", params);
+  return c.json({ ok: true, hoje: hojeBrasilia(), linhas: rows.map((x) => numerico(x, "valor")) });
+});
+
+app.get("/admin/fin/lancamentos/:id", podeFin, async (c) => {
+  const id = soId(c.req.param("id"));
+  if (!id) return c.json({ ok: false, erro: "id-invalido" }, 400);
+  const { rows: [l] } = await pool.query(SQL_LANC + " WHERE l.id = $1", [id]);
+  if (!l) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+  return c.json({ ok: true, lancamento: numerico(l, "valor") });
+});
+
+// Cria ou edita um lançamento (os da contagem do culto só mudam pela própria contagem)
+app.post("/admin/fin/lancamentos", podeFin, async (c) => {
+  const a = quem(c);
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const tipo = umDe(d.tipo, TIPOS_LANC), conta = soId(d.conta_id), valor = centavos(d.valor);
+  const descricao = txt(d.descricao, 160), dataPg = data(d.data), venc = data(d.vencimento);
+  const destino = tipo === "transferencia" ? soId(d.conta_destino_id) : null;
+  const cat = tipo === "transferencia" ? null : soId(d.categoria_id);
+  if (!tipo || !conta || !valor || descricao.length < 2 || (!dataPg && !venc)) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  if (tipo === "transferencia" && (!destino || destino === conta)) return c.json({ ok: false, erro: "transferencia-invalida" }, 400);
+  if (tipo !== "transferencia" && !cat) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  if (dataPg && dataPg > hojeBrasilia()) return c.json({ ok: false, erro: "data-no-futuro" }, 400);
+  if (cat) {
+    const { rows: [ct] } = await pool.query("SELECT tipo FROM fin_categorias WHERE id = $1", [cat]);
+    if (!ct || ct.tipo !== tipo) return c.json({ ok: false, erro: "categoria-errada" }, 400);
+  }
+  const id = soId(d.id);
+  let antes: Record<string, unknown> | undefined;
+  if (id) {
+    ({ rows: [antes] } = await pool.query("SELECT to_char(data,'YYYY-MM-DD') AS data, culto_id, cancelado_em FROM fin_lancamentos WHERE id = $1", [id]));
+    if (!antes) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+    if (antes.culto_id) return c.json({ ok: false, erro: "lancamento-do-culto" }, 409);
+    if (antes.cancelado_em) return c.json({ ok: false, erro: "cancelado" }, 409);
+  }
+  if (await mesFechado(pool, dataPg, antes?.data as string | null)) return c.json({ ok: false, erro: "mes-fechado" }, 409);
+  const valores = [tipo, conta, destino, cat, descricao, txt(d.favorecido, 120) || null, valor, venc, dataPg, umDe(d.forma, FORMAS),
+    txt(d.documento, 60) || null, txt(d.observacoes, 500) || null, d.conciliado === true];
+  try {
+    if (id) {
+      await pool.query(
+        `UPDATE fin_lancamentos SET tipo=$2, conta_id=$3, conta_destino_id=$4, categoria_id=$5, descricao=$6, favorecido=$7, valor=$8, vencimento=$9,
+           data=$10, forma=$11, documento=$12, observacoes=$13, conciliado=$14, atualizado_por=$15, atualizado_em=now() WHERE id=$1`, [id, ...valores, a.email]);
+      await registrar(a, "editou lançamento", "lançamento nº " + id, { tipo, valor, data: dataPg });
+      return c.json({ ok: true, id });
+    }
+    const { rows: [n] } = await pool.query(
+      `INSERT INTO fin_lancamentos (tipo, conta_id, conta_destino_id, categoria_id, descricao, favorecido, valor, vencimento, data, forma, documento, observacoes, conciliado, criado_por)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id::text`, [...valores, a.email]);
+    await registrar(a, "lançou no financeiro", "lançamento nº " + n.id, { tipo, valor, data: dataPg, vencimento: venc });
+    return c.json({ ok: true, id: n.id });
+  } catch (e) {
+    if ((e as { code?: string }).code === "23503") return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+    throw e;
+  }
+});
+
+// Paga (ou recebe) uma conta em aberto: registra a data e, se mudou, a conta, o valor e a forma
+app.post("/admin/fin/lancamentos/:id/pagar", podeFin, async (c) => {
+  const a = quem(c);
+  const id = soId(c.req.param("id"));
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const dataPg = data(d.data) || hojeBrasilia();
+  if (!id) return c.json({ ok: false, erro: "id-invalido" }, 400);
+  if (dataPg > hojeBrasilia()) return c.json({ ok: false, erro: "data-no-futuro" }, 400);
+  const { rows: [l] } = await pool.query("SELECT data, cancelado_em FROM fin_lancamentos WHERE id = $1", [id]);
+  if (!l) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+  if (l.cancelado_em) return c.json({ ok: false, erro: "cancelado" }, 409);
+  if (l.data) return c.json({ ok: false, erro: "ja-pago" }, 409);
+  if (await mesFechado(pool, dataPg)) return c.json({ ok: false, erro: "mes-fechado" }, 409);
+  const valor = d.valor == null ? null : centavos(d.valor);
+  if (d.valor != null && !valor) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  await pool.query(
+    `UPDATE fin_lancamentos SET data=$2, conta_id=COALESCE($3, conta_id), valor=COALESCE($4, valor), forma=COALESCE($5, forma),
+       atualizado_por=$6, atualizado_em=now() WHERE id=$1`, [id, dataPg, soId(d.conta_id), valor, umDe(d.forma, FORMAS), a.email]);
+  await registrar(a, "pagou/recebeu conta", "lançamento nº " + id, { data: dataPg, valor: valor || undefined });
+  return c.json({ ok: true });
+});
+
+app.post("/admin/fin/lancamentos/:id/cancelar", podeFin, async (c) => {
+  const a = quem(c);
+  const id = soId(c.req.param("id"));
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const motivo = txt(d.motivo, 200);
+  if (!id || motivo.length < 3) return c.json({ ok: false, erro: "falta-motivo" }, 400);
+  const { rows: [l] } = await pool.query("SELECT to_char(data,'YYYY-MM-DD') AS data, culto_id, cancelado_em, valor::bigint AS valor FROM fin_lancamentos WHERE id = $1", [id]);
+  if (!l) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+  if (l.culto_id) return c.json({ ok: false, erro: "lancamento-do-culto" }, 409);
+  if (l.cancelado_em) return c.json({ ok: true });
+  if (await mesFechado(pool, l.data)) return c.json({ ok: false, erro: "mes-fechado" }, 409);
+  await pool.query("UPDATE fin_lancamentos SET cancelado_em=now(), cancelado_motivo=$2, atualizado_por=$3, atualizado_em=now() WHERE id=$1", [id, motivo, a.email]);
+  await registrar(a, "cancelou lançamento", "lançamento nº " + id, { valor: Number(l.valor), motivo });
+  return c.json({ ok: true });
+});
+
+app.post("/admin/fin/lancamentos/:id/conciliar", podeFin, async (c) => {
+  const id = soId(c.req.param("id"));
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  if (!id) return c.json({ ok: false, erro: "id-invalido" }, 400);
+  const { rows: [l] } = await pool.query("SELECT to_char(data,'YYYY-MM-DD') AS data FROM fin_lancamentos WHERE id = $1", [id]);
+  if (!l) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+  if (await mesFechado(pool, l.data)) return c.json({ ok: false, erro: "mes-fechado" }, 409);
+  await pool.query("UPDATE fin_lancamentos SET conciliado=$2 WHERE id=$1", [id, d.conciliado === true]);
+  return c.json({ ok: true });
+});
+
+// Comprovante: o corpo é o próprio arquivo (JPG, PNG, WebP ou PDF, até 8 MB), no armazenamento privado "financeiro"
+app.post("/admin/fin/lancamentos/:id/comprovante", podeFin, async (c) => {
+  const id = soId(c.req.param("id"));
+  if (!id) return c.json({ ok: false, erro: "id-invalido" }, 400);
+  const tipo = (c.req.header("content-type") || "").split(";")[0].trim();
+  const ext = COMPROVANTE_TIPOS[tipo];
+  if (!ext) return c.json({ ok: false, erro: "formato-invalido" }, 400);
+  const bytes = new Uint8Array(await c.req.arrayBuffer());
+  if (bytes.length === 0 || bytes.length > COMPROVANTE_MAX) return c.json({ ok: false, erro: "tamanho-invalido" }, 400);
+  const { rows: [l] } = await pool.query("SELECT comprovante_chave, to_char(data,'YYYY-MM-DD') AS data FROM fin_lancamentos WHERE id = $1", [id]);
+  if (!l) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+  if (await mesFechado(pool, l.data)) return c.json({ ok: false, erro: "mes-fechado" }, 409);
+  const chave = `lancamentos/${id}/${randomBytes(8).toString("hex")}.${ext}`;
+  await comprovantes.upload(chave, bytes, { contentType: tipo });
+  await pool.query("UPDATE fin_lancamentos SET comprovante_chave=$2, comprovante_tipo=$3, atualizado_em=now() WHERE id=$1", [id, chave, tipo]);
+  if (l.comprovante_chave) await comprovantes.delete(l.comprovante_chave).catch(() => {});
+  await registrar(quem(c), "anexou comprovante", "lançamento nº " + id);
+  return c.json({ ok: true });
+});
+
+app.get("/admin/fin/lancamentos/:id/comprovante", podeFin, async (c) => {
+  const id = soId(c.req.param("id"));
+  if (!id) return c.json({ ok: false, erro: "id-invalido" }, 400);
+  const { rows: [l] } = await pool.query("SELECT comprovante_chave FROM fin_lancamentos WHERE id = $1", [id]);
+  if (!l?.comprovante_chave) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+  return c.json({ ok: true, url: await comprovantes.url(l.comprovante_chave, { expiresIn: 300 }) });
+});
+
+/* Contagem do culto: os totais viram lançamentos (dinheiro no caixa, Pix no banco) */
+const PARTES_CULTO: [string, string, "caixa" | "banco"][] = [
+  ["dizimos_dinheiro", "Dízimos", "caixa"], ["dizimos_pix", "Dízimos", "banco"],
+  ["ofertas_dinheiro", "Ofertas", "caixa"], ["ofertas_pix", "Ofertas", "banco"],
+  ["missoes_dinheiro", "Ofertas missionárias", "caixa"], ["missoes_pix", "Ofertas missionárias", "banco"],
+];
+app.get("/admin/fin/cultos", podeFin, async (c) => {
+  const mes = mesOk(c.req.query("mes")) || hojeBrasilia().slice(0, 7);
+  const { rows } = await pool.query(
+    `SELECT id::text, to_char(data, 'YYYY-MM-DD') AS data, horario, titulo, ${PARTES_CULTO.map(([k]) => k + "::bigint AS " + k).join(", ")}, contado_por, observacoes, criado_por
+     FROM fin_cultos WHERE data >= $1::date AND data < ($1::date + interval '1 month') ORDER BY data DESC, horario`, [mes + "-01"]);
+  return c.json({ ok: true, mes, cultos: rows.map((x) => numerico(x, ...PARTES_CULTO.map(([k]) => k))) });
+});
+
+app.post("/admin/fin/cultos", podeFin, async (c) => {
+  const a = quem(c);
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const dia = data(d.data);
+  if (!dia) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  if (dia > hojeBrasilia()) return c.json({ ok: false, erro: "data-no-futuro" }, 400);
+  const vals = PARTES_CULTO.map(([k]) => centavosOuZero(d[k]));
+  if (vals.some((v) => v === null)) return c.json({ ok: false, erro: "valor-invalido" }, 400);
+  if (!vals.some((v) => v! > 0)) return c.json({ ok: false, erro: "sem-valores" }, 400);
+  const id = soId(d.id);
+  const { rows: [antes] } = id ? await pool.query("SELECT to_char(data,'YYYY-MM-DD') AS data FROM fin_cultos WHERE id = $1", [id]) : { rows: [] as Record<string, string>[] };
+  if (id && !antes) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+  if (await mesFechado(pool, dia, antes?.data)) return c.json({ ok: false, erro: "mes-fechado" }, 409);
+  // Categorias e contas que recebem os valores
+  const { rows: cats } = await pool.query("SELECT id::text, nome FROM fin_categorias WHERE tipo = 'entrada' AND nome IN ('Dízimos', 'Ofertas', 'Ofertas missionárias')");
+  const { rows: contas } = await pool.query("SELECT DISTINCT ON (tipo) id::text, tipo FROM fin_contas WHERE ativa ORDER BY tipo, ordem, id");
+  const catDe = (n: string) => cats.find((x) => x.nome === n)?.id, contaDe = (t: string) => contas.find((x) => x.tipo === t)?.id;
+  for (const [k, cat, conta] of PARTES_CULTO) if (Number(d[k] || 0) > 0 && (!catDe(cat) || !contaDe(conta))) return c.json({ ok: false, erro: "falta-configuracao", detalhe: cat + " / " + conta }, 400);
+  const horario = txt(d.horario, 20) || "19h", titulo = txt(d.titulo, 80) || "Culto de celebração";
+  const cli = await pool.connect();
+  try {
+    await cli.query("BEGIN");
+    let cid = id;
+    const comuns = [dia, horario, titulo, ...vals, txt(d.contado_por, 120) || null, txt(d.observacoes, 300) || null];
+    if (id) {
+      await cli.query(`UPDATE fin_cultos SET data=$2, horario=$3, titulo=$4, ${PARTES_CULTO.map(([k], i) => k + "=$" + (i + 5)).join(", ")},
+        contado_por=$11, observacoes=$12, atualizado_em=now() WHERE id=$1`, [id, ...comuns]);
+      await cli.query("DELETE FROM fin_lancamentos WHERE culto_id = $1", [id]);
+    } else {
+      ({ rows: [{ id: cid }] } = await cli.query(
+        `INSERT INTO fin_cultos (data, horario, titulo, ${PARTES_CULTO.map(([k]) => k).join(", ")}, contado_por, observacoes, criado_por)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id::text`, [...comuns, a.email]));
+    }
+    for (let i = 0; i < PARTES_CULTO.length; i++) {
+      const [, cat, conta] = PARTES_CULTO[i];
+      if (!vals[i]) continue;
+      await cli.query(
+        `INSERT INTO fin_lancamentos (tipo, conta_id, categoria_id, descricao, valor, data, forma, culto_id, criado_por)
+         VALUES ('entrada', $1, $2, $3, $4, $5, $6, $7, $8)`,
+        [contaDe(conta), catDe(cat), cat + " · " + titulo + " " + dia.slice(8, 10) + "/" + dia.slice(5, 7) + " " + horario, vals[i], dia, conta === "caixa" ? "dinheiro" : "pix", cid, a.email]);
+    }
+    await cli.query("COMMIT");
+    const total = vals.reduce<number>((s, v) => s + (v || 0), 0);
+    await registrar(a, id ? "corrigiu contagem do culto" : "lançou contagem do culto", "culto de " + dia + " " + horario, { total });
+    return c.json({ ok: true, id: cid, total });
+  } catch (e) {
+    await cli.query("ROLLBACK").catch(() => {});
+    if ((e as { code?: string }).code === "23505") return c.json({ ok: false, erro: "culto-repetido" }, 409);
+    throw e;
+  } finally {
+    cli.release();
+  }
+});
+
+app.post("/admin/fin/cultos/:id/excluir", podeFin, async (c) => {
+  const id = soId(c.req.param("id"));
+  if (!id) return c.json({ ok: false, erro: "id-invalido" }, 400);
+  const { rows: [cu] } = await pool.query(`SELECT to_char(data,'YYYY-MM-DD') AS data, horario, (${PARTES_CULTO.map(([k]) => k).join(" + ")})::bigint AS total FROM fin_cultos WHERE id = $1`, [id]);
+  if (!cu) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+  if (await mesFechado(pool, cu.data)) return c.json({ ok: false, erro: "mes-fechado" }, 409);
+  await pool.query("DELETE FROM fin_cultos WHERE id = $1", [id]);
+  await registrar(quem(c), "excluiu contagem do culto", "culto de " + cu.data + " " + cu.horario, { total: Number(cu.total) });
+  return c.json({ ok: true });
+});
+
+// Relatório do mês (prestação de contas): por categoria e grupo, comparado com o orçamento, e saldos das contas
+app.get("/admin/fin/relatorio", podeFin, async (c) => {
+  const mes = mesOk(c.req.query("mes")) || hojeBrasilia().slice(0, 7);
+  const ini = mes + "-01";
+  const fim = new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5, 7), 0)).toISOString().slice(0, 10);
+  const antes = new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5, 7) - 1, 0)).toISOString().slice(0, 10);
+  const [{ rows: cats }, { rows: ini_ }, { rows: fim_ }, { rows: [ab] }, { rows: [cul] }, { rows: [fech] }] = await Promise.all([
+    pool.query(`SELECT cat.id::text, cat.tipo, cat.nome, cat.grupo,
+        COALESCE(sum(l.valor) FILTER (WHERE l.data >= $1::date AND l.data <= $2::date AND l.cancelado_em IS NULL), 0)::bigint AS realizado,
+        COALESCE(o.valor_mensal, 0)::bigint AS orcado
+      FROM fin_categorias cat LEFT JOIN fin_lancamentos l ON l.categoria_id = cat.id
+      LEFT JOIN fin_orcamento o ON o.categoria_id = cat.id AND o.ano = $3
+      GROUP BY cat.id, o.valor_mensal ORDER BY cat.tipo, cat.grupo, cat.ordem`, [ini, fim, +mes.slice(0, 4)]),
+    pool.query(SQL_SALDOS, [antes]),
+    pool.query(SQL_SALDOS, [fim]),
+    pool.query(`SELECT COALESCE(sum(valor) FILTER (WHERE tipo='saida'),0)::bigint AS a_pagar, COALESCE(sum(valor) FILTER (WHERE tipo='entrada'),0)::bigint AS a_receber, count(*)::int AS n
+      FROM fin_lancamentos WHERE data IS NULL AND cancelado_em IS NULL AND vencimento <= $1::date`, [fim]),
+    pool.query(`SELECT count(*)::int AS cultos, COALESCE(sum(${PARTES_CULTO.map(([k]) => k).join(" + ")}),0)::bigint AS total,
+        COALESCE(sum(dizimos_dinheiro + dizimos_pix),0)::bigint AS dizimos, COALESCE(sum(ofertas_dinheiro + ofertas_pix),0)::bigint AS ofertas,
+        COALESCE(sum(missoes_dinheiro + missoes_pix),0)::bigint AS missoes
+      FROM fin_cultos WHERE data >= $1::date AND data <= $2::date`, [ini, fim]),
+    pool.query("SELECT saldos, observacoes, fechado_por, to_char(fechado_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI') AS fechado_em FROM fin_fechamentos WHERE mes = $1", [ini]),
+  ]);
+  const contas = fim_.map((x) => ({ id: x.id, nome: x.nome, tipo: x.tipo, inicial: Number(ini_.find((y) => y.id === x.id)?.saldo ?? 0), final: Number(x.saldo) }));
+  return c.json({ ok: true, mes, inicio: ini, fim, categorias: cats.map((x) => numerico(x, "realizado", "orcado")), contas,
+    abertos: { a_pagar: Number(ab.a_pagar), a_receber: Number(ab.a_receber), n: ab.n },
+    cultos: numerico(cul, "total", "dizimos", "ofertas", "missoes"), fechamento: fech || null });
+});
+
+app.get("/admin/fin/orcamento", podeFin, async (c) => {
+  const ano = parseInt(c.req.query("ano") || hojeBrasilia().slice(0, 4), 10);
+  if (!(ano >= 2000 && ano <= 2100)) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  const { rows } = await pool.query("SELECT categoria_id::text, valor_mensal::bigint AS valor_mensal FROM fin_orcamento WHERE ano = $1", [ano]);
+  return c.json({ ok: true, ano, itens: rows.map((x) => numerico(x, "valor_mensal")) });
+});
+
+app.post("/admin/fin/orcamento", podeFin, async (c) => {
+  const a = quem(c);
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const ano = parseInt(String(d.ano ?? ""), 10);
+  if (!(ano >= 2000 && ano <= 2100) || !Array.isArray(d.itens)) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  const itens = (d.itens as Record<string, unknown>[]).map((x) => ({ cat: soId(x.categoria_id), v: centavosOuZero(x.valor_mensal) }));
+  if (itens.some((x) => !x.cat || x.v === null)) return c.json({ ok: false, erro: "valor-invalido" }, 400);
+  const cli = await pool.connect();
+  try {
+    await cli.query("BEGIN");
+    for (const x of itens) {
+      if (x.v) await cli.query("INSERT INTO fin_orcamento (ano, categoria_id, valor_mensal) VALUES ($1,$2,$3) ON CONFLICT (ano, categoria_id) DO UPDATE SET valor_mensal=$3", [ano, x.cat, x.v]);
+      else await cli.query("DELETE FROM fin_orcamento WHERE ano=$1 AND categoria_id=$2", [ano, x.cat]);
+    }
+    await cli.query("COMMIT");
+  } catch (e) {
+    await cli.query("ROLLBACK").catch(() => {});
+    if ((e as { code?: string }).code === "23503") return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+    throw e;
+  } finally {
+    cli.release();
+  }
+  await registrar(a, "salvou o orçamento", "ano " + ano, { categorias: itens.length });
+  return c.json({ ok: true });
+});
+
+// Fechamento: só de mês que já terminou. Guarda o saldo do sistema e o do extrato informado por conta.
+app.post("/admin/fin/fechamento", podeFin, async (c) => {
+  const a = quem(c);
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const mes = mesOk(d.mes);
+  if (!mes) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  if (mes >= hojeBrasilia().slice(0, 7)) return c.json({ ok: false, erro: "mes-nao-terminou" }, 400);
+  const fim = new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5, 7), 0)).toISOString().slice(0, 10);
+  const { rows: contas } = await pool.query(SQL_SALDOS, [fim]);
+  const informados = (d.extratos && typeof d.extratos === "object" ? d.extratos : {}) as Record<string, unknown>;
+  const saldos = contas.filter((x) => x.ativa).map((x) => {
+    const inf = informados[x.id] == null || informados[x.id] === "" ? null : Number(informados[x.id]);
+    return { conta_id: x.id, nome: x.nome, sistema: Number(x.saldo), extrato: Number.isInteger(inf) ? inf : null };
+  });
+  try {
+    await pool.query("INSERT INTO fin_fechamentos (mes, saldos, observacoes, fechado_por) VALUES ($1, $2, $3, $4)",
+      [mes + "-01", JSON.stringify(saldos), txt(d.observacoes, 500) || null, a.email]);
+  } catch (e) {
+    if ((e as { code?: string }).code === "23505") return c.json({ ok: false, erro: "ja-fechado" }, 409);
+    throw e;
+  }
+  await registrar(a, "fechou o mês do financeiro", "mês " + mes, { diferencas: saldos.filter((s) => s.extrato != null && s.extrato !== s.sistema).length });
+  return c.json({ ok: true, saldos });
+});
+
+app.post("/admin/fin/fechamento/reabrir", podeFin, async (c) => {
+  const a = quem(c);
+  if (!a.super) return c.json({ ok: false, erro: "so-super" }, 403);
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const mes = mesOk(d.mes);
+  if (!mes) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  const { rowCount } = await pool.query("DELETE FROM fin_fechamentos WHERE mes = $1", [mes + "-01"]);
+  if (!rowCount) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+  await registrar(a, "reabriu o mês do financeiro", "mês " + mes);
   return c.json({ ok: true });
 });
 

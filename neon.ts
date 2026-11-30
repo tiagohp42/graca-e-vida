@@ -35,6 +35,8 @@ export default defineConfig({
     assets: { access: "private" },
     // Artes dos eventos, mostradas no site
     eventos: { access: "public_read" },
+    // Comprovantes do financeiro (notas, recibos): privado, só por link temporário pela API
+    financeiro: { access: "private" },
   },
   // Notificação da Graça Diária: todo dia às 9h UTC (só envia se houver Graça Diária agendada no dia) = 6h de Brasília (sem horário de verão)
   triggers: {
