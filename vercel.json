@@ -38,7 +38,7 @@
       "dest": "/equipe/index.html"
     },
     {
-      "src": "/gestao(/(pessoas|aniversariantes)(/[0-9]*)?)?/?",
+      "src": "/gestao(/(pessoas|jornada|celulas|escala|aniversariantes)(/[0-9]*)?)?/?",
       "dest": "/equipe/index.html"
     },
     {

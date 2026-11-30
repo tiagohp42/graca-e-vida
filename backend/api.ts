@@ -22,6 +22,14 @@
  *   POST /admin/exportar/:tabela   gera CSV no Object Storage e devolve link temporário
  *   Gestão (perm.pessoas): GET /admin/pessoas, /admin/pessoas/aniversariantes, /admin/pessoas/:id, /admin/familias
  *        POST /admin/pessoas, /admin/pessoas/:id/arquivar, /admin/pessoas/do-visitante/:id, /admin/familias
+ *        Jornada: GET /admin/jornada[?encerrados=1], /admin/jornada/:id
+ *                 POST /admin/jornada/:id, /admin/jornada/:id/contato, /admin/jornada/:id/encerrar
+ *        Células: GET /admin/celulas, /admin/celulas/:id, /admin/celulas/:id/reuniao?data=
+ *                 POST /admin/celulas, /admin/celulas/:id/membros, /admin/celulas/:id/reuniao
+ *        Escala:  GET /admin/ministerios, /admin/escala?mes=AAAA-MM
+ *                 POST /admin/ministerios/:id/funcoes, /admin/ministerios/:id/membros, /admin/escala/eventos,
+ *                      /admin/escala/domingos, /admin/escala/eventos/:id/excluir, /admin/escala/eventos/:id/itens,
+ *                      /admin/escala/itens/:id, /admin/escala/indisponivel, /admin/escala/indisponivel/:id/excluir
  */
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
@@ -1084,6 +1092,8 @@ function zap(v: unknown): string | null {
 }
 const emailOk = (v: unknown) => { const e = txt(v, 120).toLowerCase(); return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : null; };
 const IDADE = "CASE WHEN p.nascimento IS NULL THEN NULL ELSE date_part('year', age((now() AT TIME ZONE 'America/Sao_Paulo')::date, p.nascimento))::int END";
+// "Hoje" no horário de Brasília (à noite o UTC já está no dia seguinte)
+const hojeBrasilia = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 const DATAS_PESSOA = ["nascimento", "data_casamento", "primeira_visita", "data_conversao", "data_batismo", "membro_desde"];
 const SQL_PESSOA = `SELECT p.id::text, p.nome, p.como_chamar, p.sexo, p.whatsapp, p.email, p.estado_civil, p.papel_familia, p.situacao,
   p.origem, p.consentimento, p.consentimento_em, p.observacoes, p.arquivado_em, p.criado_por, p.criado_em, p.atualizado_em,
@@ -1146,7 +1156,11 @@ app.get("/admin/pessoas/:id", podePessoas, async (c) => {
         ORDER BY array_position(ARRAY['responsavel','conjuge','filho','outro'], p.papel_familia), p.nascimento NULLS LAST`, [pessoa.familia_id, id]),
     ]);
   }
-  return c.json({ ok: true, pessoa, familia, membros });
+  const [{ rows: [jornada] }, { rows: [celula] }] = await Promise.all([
+    pool.query("SELECT etapa, (encerrado_em IS NOT NULL) AS encerrado FROM jornada WHERE pessoa_id = $1", [id]),
+    pool.query("SELECT c.id::text, c.nome FROM celula_membros m JOIN celulas c ON c.id = m.celula_id WHERE m.pessoa_id = $1 AND m.ate IS NULL", [id]),
+  ]);
+  return c.json({ ok: true, pessoa, familia, membros, jornada: jornada || null, celula: celula || null });
 });
 
 app.get("/admin/familias", podePessoas, async (c) => {
@@ -1184,7 +1198,7 @@ app.post("/admin/pessoas", podePessoas, async (c) => {
   const estado = umDe(d.estado_civil, ESTADOS_CIVIS);
   const datas = Object.fromEntries(DATAS_PESSOA.map((k) => [k, data(d[k])]));
   if (estado === null || estado === "solteiro") datas.data_casamento = null;
-  for (const k of DATAS_PESSOA) if (datas[k] && datas[k]! > new Date().toISOString().slice(0, 10)) return c.json({ ok: false, erro: "data-no-futuro", campo: k }, 400);
+  for (const k of DATAS_PESSOA) if (datas[k] && datas[k]! > hojeBrasilia()) return c.json({ ok: false, erro: "data-no-futuro", campo: k }, 400);
   const whatsapp = zap(d.whatsapp);
   const consent = d.consentimento === true;
 
@@ -1283,6 +1297,8 @@ app.post("/admin/pessoas/do-visitante/:id", podePessoas, async (c) => {
        VALUES ($1,$2,$3,$4,$5,$6,'visitante',$7,$8,$9,$10, CASE WHEN $10 THEN $11::timestamptz END, $12) RETURNING id::text`,
       [txt(v.nome, 120), zap(v.whatsapp), emailOk(v.email), v.nascimento, familiaId, familiaId ? "responsavel" : null,
         v.dia, txt(v.origem, 80) || "Formulário do site", vid, v.consentimento === true, v.criado_em, a.email]);
+    // Já entra na Jornada do visitante, na etapa "Novo"
+    await cli.query("INSERT INTO jornada (pessoa_id, criado_por) VALUES ($1, $2) ON CONFLICT DO NOTHING", [p.id, a.email]);
     await cli.query("COMMIT");
     await registrar(a, "levou visitante para Pessoas", "pessoa nº " + p.id, { visitante: vid });
     return c.json({ ok: true, id: p.id, existia: false });
@@ -1292,6 +1308,512 @@ app.post("/admin/pessoas/do-visitante/:id", podePessoas, async (c) => {
   } finally {
     cli.release();
   }
+});
+
+/* ---------- gestão: jornada do visitante (Super e Admin) ----------
+   Uma linha por pessoa acompanhada (etapa, quem cuida, próximo passo) e o histórico de contatos.
+   O histórico da equipe guarda só "pessoa nº X", nunca o nome nem o resumo do contato. */
+const ETAPAS = ["novo", "contato_feito", "voltou", "em_celula", "decisao", "discipulado", "batismo", "integrado"];
+const TIPOS_CONTATO = ["whatsapp", "ligacao", "visita", "culto", "celula", "outro"];
+const MOTIVOS_FIM = ["integrado", "mudou_de_cidade", "outra_igreja", "sem_interesse", "sem_contato", "outro"];
+const HOJE_DATA = "(now() AT TIME ZONE 'America/Sao_Paulo')::date";
+const naoFuturo = (d: string | null) => !d || d <= hojeBrasilia();
+
+app.get("/admin/jornada", podePessoas, async (c) => {
+  const encerrados = c.req.query("encerrados") === "1";
+  const { rows } = await pool.query(
+    `SELECT j.pessoa_id::text AS id, p.nome, p.como_chamar, p.whatsapp, p.situacao, j.etapa,
+       j.responsavel_id::text, r.nome AS responsavel, j.proximo_passo, to_char(j.proximo_em, 'YYYY-MM-DD') AS proximo_em,
+       (${HOJE_DATA} - (j.atualizado_em AT TIME ZONE 'America/Sao_Paulo')::date)::int AS dias_parado,
+       to_char(j.encerrado_em AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS encerrado_em, j.motivo_fim,
+       u.quando AS ultimo_contato, u.tipo AS ultimo_tipo, cel.nome AS celula
+     FROM jornada j JOIN pessoas p ON p.id = j.pessoa_id
+     LEFT JOIN pessoas r ON r.id = j.responsavel_id
+     LEFT JOIN LATERAL (SELECT to_char(quando, 'YYYY-MM-DD') AS quando, tipo FROM jornada_contatos
+                        WHERE pessoa_id = j.pessoa_id ORDER BY quando DESC, id DESC LIMIT 1) u ON true
+     LEFT JOIN LATERAL (SELECT c.nome FROM celula_membros m JOIN celulas c ON c.id = m.celula_id
+                        WHERE m.pessoa_id = j.pessoa_id AND m.ate IS NULL LIMIT 1) cel ON true
+     WHERE p.arquivado_em IS NULL AND j.encerrado_em IS ${encerrados ? "NOT NULL" : "NULL"}
+     ORDER BY ${encerrados ? "j.encerrado_em DESC" : "j.proximo_em NULLS LAST, j.atualizado_em"} LIMIT 500`);
+  return c.json({ ok: true, linhas: rows, hoje: (await pool.query(`SELECT to_char(${HOJE_DATA}, 'YYYY-MM-DD') AS d`)).rows[0].d });
+});
+
+app.get("/admin/jornada/:id", podePessoas, async (c) => {
+  const id = soId(c.req.param("id"));
+  if (!id) return c.json({ ok: false, erro: "id-invalido" }, 400);
+  const { rows: [p] } = await pool.query("SELECT id::text, nome, como_chamar, whatsapp, situacao FROM pessoas WHERE id = $1", [id]);
+  if (!p) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+  const [{ rows: [j] }, { rows: contatos }] = await Promise.all([
+    pool.query(`SELECT j.etapa, j.responsavel_id::text, r.nome AS responsavel, j.proximo_passo, to_char(j.proximo_em, 'YYYY-MM-DD') AS proximo_em,
+        to_char(j.encerrado_em AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS encerrado_em, j.motivo_fim
+      FROM jornada j LEFT JOIN pessoas r ON r.id = j.responsavel_id WHERE j.pessoa_id = $1`, [id]),
+    pool.query(`SELECT id::text, to_char(quando, 'YYYY-MM-DD') AS quando, tipo, resumo, etapa_antes, etapa_depois, feito_por
+      FROM jornada_contatos WHERE pessoa_id = $1 ORDER BY quando DESC, id DESC LIMIT 50`, [id]),
+  ]);
+  return c.json({ ok: true, pessoa: p, jornada: j || null, contatos });
+});
+
+// Começa (ou retoma) o acompanhamento e muda etapa, responsável e próximo passo
+app.post("/admin/jornada/:id", podePessoas, async (c) => {
+  const a = quem(c);
+  const id = soId(c.req.param("id"));
+  if (!id) return c.json({ ok: false, erro: "id-invalido" }, 400);
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const etapa = umDe(d.etapa, ETAPAS) || "novo";
+  const resp = soId(d.responsavel_id);
+  if (resp === id) return c.json({ ok: false, erro: "responsavel-e-a-pessoa" }, 400);
+  try {
+    await pool.query(
+      `INSERT INTO jornada (pessoa_id, etapa, responsavel_id, proximo_passo, proximo_em, criado_por) VALUES ($1,$2,$3,$4,$5,$6)
+       ON CONFLICT (pessoa_id) DO UPDATE SET etapa=$2, responsavel_id=$3, proximo_passo=$4, proximo_em=$5,
+         encerrado_em=NULL, motivo_fim=NULL, atualizado_em=now()`,
+      [id, etapa, resp, txt(d.proximo_passo, 200) || null, data(d.proximo_em), a.email]);
+  } catch (e) {
+    if ((e as { code?: string }).code === "23503") return c.json({ ok: false, erro: "pessoa-nao-encontrada" }, 400);
+    throw e;
+  }
+  await registrar(a, "atualizou a jornada", "pessoa nº " + id, { etapa });
+  return c.json({ ok: true });
+});
+
+// Registra um contato; pode avançar a etapa e marcar o próximo passo
+app.post("/admin/jornada/:id/contato", podePessoas, async (c) => {
+  const a = quem(c);
+  const id = soId(c.req.param("id"));
+  if (!id) return c.json({ ok: false, erro: "id-invalido" }, 400);
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const tipo = umDe(d.tipo, TIPOS_CONTATO);
+  if (!tipo) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  const quando = data(d.quando);
+  if (!naoFuturo(quando)) return c.json({ ok: false, erro: "data-no-futuro" }, 400);
+  const nova = umDe(d.etapa, ETAPAS);
+  const cli = await pool.connect();
+  try {
+    await cli.query("BEGIN");
+    await cli.query("INSERT INTO jornada (pessoa_id, criado_por) VALUES ($1, $2) ON CONFLICT DO NOTHING", [id, a.email]);
+    const { rows: [j] } = await cli.query("SELECT etapa FROM jornada WHERE pessoa_id = $1 FOR UPDATE", [id]);
+    await cli.query(
+      `INSERT INTO jornada_contatos (pessoa_id, quando, tipo, resumo, etapa_antes, etapa_depois, feito_por)
+       VALUES ($1, COALESCE($2::date, ${HOJE_DATA}), $3, $4, $5, $6, $7)`,
+      [id, quando, tipo, txt(d.resumo, 300) || null, j.etapa, nova || j.etapa, a.email]);
+    await cli.query(
+      `UPDATE jornada SET etapa = COALESCE($2, etapa), encerrado_em = NULL, motivo_fim = NULL, atualizado_em = now(),
+         proximo_passo = CASE WHEN $5 THEN $3 ELSE proximo_passo END, proximo_em = CASE WHEN $5 THEN $4::date ELSE proximo_em END
+       WHERE pessoa_id = $1`,
+      [id, nova, txt(d.proximo_passo, 200) || null, data(d.proximo_em), "proximo_passo" in d || "proximo_em" in d]);
+    await cli.query("COMMIT");
+  } catch (e) {
+    await cli.query("ROLLBACK").catch(() => {});
+    if ((e as { code?: string }).code === "23503") return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+    throw e;
+  } finally {
+    cli.release();
+  }
+  await registrar(a, "registrou contato na jornada", "pessoa nº " + id, { tipo, etapa: nova || undefined });
+  return c.json({ ok: true });
+});
+
+app.post("/admin/jornada/:id/encerrar", podePessoas, async (c) => {
+  const id = soId(c.req.param("id"));
+  if (!id) return c.json({ ok: false, erro: "id-invalido" }, 400);
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const motivo = umDe(d.motivo, MOTIVOS_FIM);
+  if (!motivo) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  const { rowCount } = await pool.query(
+    `UPDATE jornada SET encerrado_em = now(), motivo_fim = $2, etapa = CASE WHEN $2 = 'integrado' THEN 'integrado' ELSE etapa END,
+       atualizado_em = now() WHERE pessoa_id = $1`, [id, motivo]);
+  if (!rowCount) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+  await registrar(quem(c), "encerrou acompanhamento", "pessoa nº " + id, { motivo });
+  return c.json({ ok: true });
+});
+
+/* ---------- gestão: células e relatório semanal (Super e Admin) ---------- */
+const PUBLICOS = ["mista", "casais", "jovens", "adolescentes", "mulheres", "homens", "criancas"];
+
+app.get("/admin/celulas", podePessoas, async (c) => {
+  const { rows } = await pool.query(
+    `SELECT c.id::text, c.nome, c.dia_semana, c.horario, c.bairro, c.publico, c.ativa, c.lider_id::text, l.nome AS lider,
+       (SELECT count(*)::int FROM celula_membros m JOIN pessoas p ON p.id = m.pessoa_id
+          WHERE m.celula_id = c.id AND m.ate IS NULL AND p.arquivado_em IS NULL) AS membros,
+       u.ultima, u.reunioes_4s, u.media_presentes, u.media_visitantes
+     FROM celulas c LEFT JOIN pessoas l ON l.id = c.lider_id
+     LEFT JOIN LATERAL (
+       SELECT to_char(max(r.data), 'YYYY-MM-DD') AS ultima,
+         count(*) FILTER (WHERE r.aconteceu AND r.data > ${HOJE_DATA} - 28)::int AS reunioes_4s,
+         round(avg((SELECT count(*) FROM celula_presencas pr WHERE pr.reuniao_id = r.id)) FILTER (WHERE r.aconteceu AND r.data > ${HOJE_DATA} - 28), 1)::float AS media_presentes,
+         round(avg(r.visitantes) FILTER (WHERE r.aconteceu AND r.data > ${HOJE_DATA} - 28), 1)::float AS media_visitantes
+       FROM celula_reunioes r WHERE r.celula_id = c.id) u ON true
+     ORDER BY c.ativa DESC, lower(c.nome)`);
+  return c.json({ ok: true, celulas: rows, hoje: (await pool.query(`SELECT to_char(${HOJE_DATA}, 'YYYY-MM-DD') AS d`)).rows[0].d });
+});
+
+app.get("/admin/celulas/:id", podePessoas, async (c) => {
+  const id = soId(c.req.param("id"));
+  if (!id) return c.json({ ok: false, erro: "id-invalido" }, 400);
+  const { rows: [cel] } = await pool.query(
+    `SELECT c.id::text, c.nome, c.lider_id::text, l.nome AS lider, c.colider_id::text, cl.nome AS colider, c.anfitriao, c.endereco, c.bairro,
+       c.dia_semana, c.horario, c.publico, c.ativa, c.observacoes
+     FROM celulas c LEFT JOIN pessoas l ON l.id = c.lider_id LEFT JOIN pessoas cl ON cl.id = c.colider_id WHERE c.id = $1`, [id]);
+  if (!cel) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+  const [{ rows: membros }, { rows: reunioes }] = await Promise.all([
+    pool.query(`SELECT p.id::text, p.nome, p.como_chamar, p.whatsapp, p.situacao, to_char(m.desde, 'YYYY-MM-DD') AS desde
+      FROM celula_membros m JOIN pessoas p ON p.id = m.pessoa_id
+      WHERE m.celula_id = $1 AND m.ate IS NULL AND p.arquivado_em IS NULL ORDER BY lower(p.nome)`, [id]),
+    pool.query(`SELECT r.id::text, to_char(r.data, 'YYYY-MM-DD') AS data, r.aconteceu, r.visitantes, r.tema,
+        (SELECT count(*)::int FROM celula_presencas pr WHERE pr.reuniao_id = r.id) AS presentes
+      FROM celula_reunioes r WHERE r.celula_id = $1 ORDER BY r.data DESC LIMIT 12`, [id]),
+  ]);
+  return c.json({ ok: true, celula: cel, membros, reunioes });
+});
+
+app.post("/admin/celulas", podePessoas, async (c) => {
+  const a = quem(c);
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const nome = txt(d.nome, 80);
+  if (nome.length < 2) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  const dia = /^[0-6]$/.test(String(d.dia_semana ?? "")) ? Number(d.dia_semana) : null;
+  const lider = soId(d.lider_id), colider = soId(d.colider_id);
+  if (lider && lider === colider) return c.json({ ok: false, erro: "lider-e-colider-iguais" }, 400);
+  const valores = [nome, lider, colider, txt(d.anfitriao, 80) || null, txt(d.endereco, 200) || null, txt(d.bairro, 80) || null,
+    dia, txt(d.horario, 20) || null, umDe(d.publico, PUBLICOS) || "mista", d.ativa !== false, txt(d.observacoes, 500) || null];
+  const id = soId(d.id);
+  try {
+    if (id) {
+      const { rowCount } = await pool.query(
+        `UPDATE celulas SET nome=$2, lider_id=$3, colider_id=$4, anfitriao=$5, endereco=$6, bairro=$7, dia_semana=$8, horario=$9,
+           publico=$10, ativa=$11, observacoes=$12, atualizado_em=now() WHERE id=$1`, [id, ...valores]);
+      if (!rowCount) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+      await registrar(a, "editou célula", "célula nº " + id);
+      return c.json({ ok: true, id });
+    }
+    const { rows: [n] } = await pool.query(
+      `INSERT INTO celulas (nome, lider_id, colider_id, anfitriao, endereco, bairro, dia_semana, horario, publico, ativa, observacoes, criado_por)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id::text`, [...valores, a.email]);
+    await registrar(a, "criou célula", "célula nº " + n.id);
+    return c.json({ ok: true, id: n.id });
+  } catch (e) {
+    if ((e as { code?: string }).code === "23503") return c.json({ ok: false, erro: "pessoa-nao-encontrada" }, 400);
+    throw e;
+  }
+});
+
+// Põe ou tira uma pessoa da célula. Cada pessoa fica numa célula por vez: entrar numa nova encerra a anterior.
+app.post("/admin/celulas/:id/membros", podePessoas, async (c) => {
+  const a = quem(c);
+  const id = soId(c.req.param("id"));
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const pessoa = soId(d.pessoa_id);
+  if (!id || !pessoa) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  const cli = await pool.connect();
+  try {
+    await cli.query("BEGIN");
+    if (d.acao === "sair") {
+      // Saiu no mesmo dia em que entrou: apaga o vínculo (foi engano); senão guarda até quando participou
+      await cli.query("DELETE FROM celula_membros WHERE celula_id = $1 AND pessoa_id = $2 AND ate IS NULL AND desde >= " + HOJE_DATA, [id, pessoa]);
+      await cli.query(`UPDATE celula_membros SET ate = ${HOJE_DATA} WHERE celula_id = $1 AND pessoa_id = $2 AND ate IS NULL`, [id, pessoa]);
+      await cli.query("COMMIT");
+      await registrar(a, "tirou pessoa da célula", "pessoa nº " + pessoa, { celula: id });
+      return c.json({ ok: true });
+    }
+    const { rows: [ja] } = await cli.query("SELECT celula_id::text FROM celula_membros WHERE pessoa_id = $1 AND ate IS NULL FOR UPDATE", [pessoa]);
+    if (ja?.celula_id === id) { await cli.query("ROLLBACK"); return c.json({ ok: true, ja: true }); }
+    if (ja) {
+      await cli.query("DELETE FROM celula_membros WHERE pessoa_id = $1 AND ate IS NULL AND desde >= " + HOJE_DATA, [pessoa]);
+      await cli.query(`UPDATE celula_membros SET ate = ${HOJE_DATA} WHERE pessoa_id = $1 AND ate IS NULL`, [pessoa]);
+    }
+    await cli.query(`INSERT INTO celula_membros (celula_id, pessoa_id, desde) VALUES ($1, $2, ${HOJE_DATA})`, [id, pessoa]);
+    // Quem está sendo acompanhado e entrou numa célula avança para "Em célula"
+    await cli.query(
+      `UPDATE jornada SET etapa = 'em_celula', atualizado_em = now()
+       WHERE pessoa_id = $1 AND encerrado_em IS NULL AND etapa IN ('novo', 'contato_feito', 'voltou')`, [pessoa]);
+    await cli.query("COMMIT");
+    await registrar(a, "pôs pessoa na célula", "pessoa nº " + pessoa, { celula: id, trocou_de: ja?.celula_id });
+    return c.json({ ok: true, trocou_de: ja?.celula_id || null });
+  } catch (e) {
+    await cli.query("ROLLBACK").catch(() => {});
+    if ((e as { code?: string }).code === "23503") return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+    throw e;
+  } finally {
+    cli.release();
+  }
+});
+
+app.get("/admin/celulas/:id/reuniao", podePessoas, async (c) => {
+  const id = soId(c.req.param("id")), dia = data(c.req.query("data"));
+  if (!id || !dia) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  const { rows: [r] } = await pool.query(
+    "SELECT id::text, aconteceu, visitantes, tema, observacoes FROM celula_reunioes WHERE celula_id = $1 AND data = $2", [id, dia]);
+  const presentes = r ? (await pool.query("SELECT pessoa_id::text AS id FROM celula_presencas WHERE reuniao_id = $1", [r.id])).rows.map((x) => x.id) : [];
+  return c.json({ ok: true, reuniao: r || null, presentes });
+});
+
+// Relatório semanal: grava (ou corrige) a reunião do dia e a lista de presença
+app.post("/admin/celulas/:id/reuniao", podePessoas, async (c) => {
+  const a = quem(c);
+  const id = soId(c.req.param("id"));
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const dia = data(d.data);
+  if (!id || !dia) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  if (!naoFuturo(dia)) return c.json({ ok: false, erro: "data-no-futuro" }, 400);
+  const aconteceu = d.aconteceu !== false;
+  const visitantes = Math.min(200, Math.max(0, parseInt(String(d.visitantes ?? "0"), 10) || 0));
+  const presentes = aconteceu && Array.isArray(d.presentes) ? [...new Set(d.presentes.map(soId).filter(Boolean))].slice(0, 300) as string[] : [];
+  const cli = await pool.connect();
+  try {
+    await cli.query("BEGIN");
+    const { rows: [r] } = await cli.query(
+      `INSERT INTO celula_reunioes (celula_id, data, aconteceu, visitantes, tema, observacoes, criado_por) VALUES ($1,$2,$3,$4,$5,$6,$7)
+       ON CONFLICT (celula_id, data) DO UPDATE SET aconteceu=$3, visitantes=$4, tema=$5, observacoes=$6, atualizado_em=now()
+       RETURNING id::text`,
+      [id, dia, aconteceu, aconteceu ? visitantes : 0, txt(d.tema, 120) || null, txt(d.observacoes, 500) || null, a.email]);
+    await cli.query("DELETE FROM celula_presencas WHERE reuniao_id = $1", [r.id]);
+    if (presentes.length) {
+      await cli.query("INSERT INTO celula_presencas (reuniao_id, pessoa_id) SELECT $1, unnest($2::bigint[]) ON CONFLICT DO NOTHING", [r.id, presentes]);
+    }
+    await cli.query("COMMIT");
+    await registrar(a, "lançou reunião de célula", "célula nº " + id, { data: dia, presentes: presentes.length, visitantes });
+    return c.json({ ok: true, id: r.id, presentes: presentes.length });
+  } catch (e) {
+    await cli.query("ROLLBACK").catch(() => {});
+    if ((e as { code?: string }).code === "23503") return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+    throw e;
+  } finally {
+    cli.release();
+  }
+});
+
+/* ---------- gestão: escala de ministérios (Super e Admin) ----------
+   Ministérios → funções (com vagas por culto) → voluntários (pessoas do cadastro, com as funções que fazem).
+   Cada culto (escala_eventos) recebe pessoas por função; avisos de conflito não bloqueiam, só alertam. */
+const STATUS_ESCALA = ["pendente", "confirmado", "recusado"];
+const mesOk = (v: unknown) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(String(v ?? "")) ? String(v) : null);
+
+app.get("/admin/ministerios", podePessoas, async (c) => {
+  const [{ rows: mins }, { rows: funcoes }, { rows: membros }, { rows: indisp }] = await Promise.all([
+    pool.query("SELECT id::text, nome, ordem, ativo FROM ministerios ORDER BY ordem, nome"),
+    pool.query("SELECT id::text, ministerio_id::text, nome, vagas, ordem, ativo FROM ministerio_funcoes ORDER BY ordem, nome"),
+    pool.query(`SELECT m.id::text, m.ministerio_id::text, m.pessoa_id::text, p.nome, p.como_chamar, p.whatsapp, m.lider, m.ativo,
+        COALESCE(array_agg(mf.funcao_id::text) FILTER (WHERE mf.funcao_id IS NOT NULL), '{}') AS funcoes
+      FROM ministerio_membros m JOIN pessoas p ON p.id = m.pessoa_id
+      LEFT JOIN ministerio_membro_funcoes mf ON mf.membro_id = m.id
+      WHERE p.arquivado_em IS NULL GROUP BY m.id, p.id ORDER BY m.lider DESC, lower(p.nome)`),
+    pool.query(`SELECT i.id::text, i.pessoa_id::text, p.nome, to_char(i.de, 'YYYY-MM-DD') AS de, to_char(i.ate, 'YYYY-MM-DD') AS ate
+      FROM escala_indisponivel i JOIN pessoas p ON p.id = i.pessoa_id WHERE i.ate >= ${HOJE_DATA} ORDER BY i.de`),
+  ]);
+  return c.json({ ok: true, ministerios: mins, funcoes, membros, indisponivel: indisp });
+});
+
+// Cria ou edita uma função do ministério (nome, vagas por culto, ativa)
+app.post("/admin/ministerios/:id/funcoes", podePessoas, async (c) => {
+  const a = quem(c);
+  const mid = soId(c.req.param("id"));
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const nome = txt(d.nome, 60);
+  if (!mid || nome.length < 2) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  const vagas = Math.min(20, Math.max(1, parseInt(String(d.vagas ?? "1"), 10) || 1));
+  const id = soId(d.id);
+  try {
+    if (id) {
+      const { rowCount } = await pool.query(
+        "UPDATE ministerio_funcoes SET nome=$3, vagas=$4, ativo=$5 WHERE id=$1 AND ministerio_id=$2", [id, mid, nome, vagas, d.ativo !== false]);
+      if (!rowCount) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+    } else {
+      const { rows: [f] } = await pool.query(
+        `INSERT INTO ministerio_funcoes (ministerio_id, nome, vagas, ordem)
+         VALUES ($1, $2, $3, (SELECT COALESCE(max(ordem), 0) + 1 FROM ministerio_funcoes WHERE ministerio_id = $1)) RETURNING id::text`, [mid, nome, vagas]);
+      await registrar(a, "criou função de ministério", "ministério nº " + mid, { funcao: f.id });
+      return c.json({ ok: true, id: f.id });
+    }
+  } catch (e) {
+    const code = (e as { code?: string }).code;
+    if (code === "23505") return c.json({ ok: false, erro: "funcao-repetida" }, 409);
+    if (code === "23503") return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+    throw e;
+  }
+  await registrar(a, "editou função de ministério", "ministério nº " + mid, { funcao: id });
+  return c.json({ ok: true, id });
+});
+
+// Põe (ou atualiza) um voluntário no ministério com as funções que ele faz; ativo=false tira da equipe sem apagar o histórico
+app.post("/admin/ministerios/:id/membros", podePessoas, async (c) => {
+  const a = quem(c);
+  const mid = soId(c.req.param("id"));
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const pessoa = soId(d.pessoa_id);
+  if (!mid || !pessoa) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  const funcoes = Array.isArray(d.funcoes) ? [...new Set(d.funcoes.map(soId).filter(Boolean))] as string[] : [];
+  const cli = await pool.connect();
+  try {
+    await cli.query("BEGIN");
+    const { rows: [m] } = await cli.query(
+      `INSERT INTO ministerio_membros (ministerio_id, pessoa_id, lider, ativo) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (ministerio_id, pessoa_id) DO UPDATE SET lider = $3, ativo = $4 RETURNING id::text`,
+      [mid, pessoa, d.lider === true, d.ativo !== false]);
+    await cli.query("DELETE FROM ministerio_membro_funcoes WHERE membro_id = $1", [m.id]);
+    // Só aceita funções deste ministério
+    if (funcoes.length) await cli.query(
+      `INSERT INTO ministerio_membro_funcoes (membro_id, funcao_id)
+       SELECT $1, f.id FROM ministerio_funcoes f WHERE f.ministerio_id = $2 AND f.id = ANY($3::bigint[])`, [m.id, mid, funcoes]);
+    await cli.query("COMMIT");
+    await registrar(a, d.ativo === false ? "tirou voluntário do ministério" : "atualizou voluntário do ministério", "pessoa nº " + pessoa, { ministerio: mid });
+    return c.json({ ok: true, id: m.id });
+  } catch (e) {
+    await cli.query("ROLLBACK").catch(() => {});
+    if ((e as { code?: string }).code === "23503") return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+    throw e;
+  } finally {
+    cli.release();
+  }
+});
+
+// Escala do mês: cultos, quem está em cada função e quantas vezes cada pessoa serve no mês
+app.get("/admin/escala", podePessoas, async (c) => {
+  const mes = mesOk(c.req.query("mes")) || (await pool.query(`SELECT to_char(${HOJE_DATA}, 'YYYY-MM') AS m`)).rows[0].m;
+  const ini = mes + "-01";
+  const [{ rows: eventos }, { rows: itens }, { rows: [h] }] = await Promise.all([
+    pool.query(`SELECT id::text, to_char(data, 'YYYY-MM-DD') AS data, horario, titulo, observacoes FROM escala_eventos
+      WHERE data >= $1::date AND data < ($1::date + interval '1 month') ORDER BY data, horario`, [ini]),
+    pool.query(`SELECT i.id::text, i.evento_id::text, i.funcao_id::text, i.pessoa_id::text, p.nome, p.como_chamar, p.whatsapp, i.status,
+        EXISTS (SELECT 1 FROM escala_indisponivel x WHERE x.pessoa_id = i.pessoa_id AND e.data BETWEEN x.de AND x.ate) AS indisponivel
+      FROM escala_itens i JOIN escala_eventos e ON e.id = i.evento_id JOIN pessoas p ON p.id = i.pessoa_id
+      WHERE e.data >= $1::date AND e.data < ($1::date + interval '1 month') ORDER BY i.id`, [ini]),
+    pool.query(`SELECT to_char(${HOJE_DATA}, 'YYYY-MM-DD') AS hoje`),
+  ]);
+  return c.json({ ok: true, mes, hoje: h.hoje, eventos, itens });
+});
+
+app.post("/admin/escala/eventos", podePessoas, async (c) => {
+  const a = quem(c);
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const dia = data(d.data);
+  if (!dia) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  const valores = [dia, txt(d.horario, 20) || "19h", txt(d.titulo, 80) || "Culto de celebração", txt(d.observacoes, 300) || null];
+  const id = soId(d.id);
+  try {
+    if (id) {
+      const { rowCount } = await pool.query("UPDATE escala_eventos SET data=$2, horario=$3, titulo=$4, observacoes=$5 WHERE id=$1", [id, ...valores]);
+      if (!rowCount) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+      await registrar(a, "editou culto da escala", "culto nº " + id);
+      return c.json({ ok: true, id });
+    }
+    const { rows: [e] } = await pool.query(
+      "INSERT INTO escala_eventos (data, horario, titulo, observacoes, criado_por) VALUES ($1,$2,$3,$4,$5) RETURNING id::text", [...valores, a.email]);
+    await registrar(a, "criou culto na escala", "culto nº " + e.id, { data: dia });
+    return c.json({ ok: true, id: e.id });
+  } catch (e) {
+    if ((e as { code?: string }).code === "23505") return c.json({ ok: false, erro: "culto-repetido" }, 409);
+    throw e;
+  }
+});
+
+// Cria os cultos de domingo do mês (19h), sem repetir os que já existem
+app.post("/admin/escala/domingos", podePessoas, async (c) => {
+  const a = quem(c);
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const mes = mesOk(d.mes);
+  if (!mes) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  const { rows } = await pool.query(
+    `INSERT INTO escala_eventos (data, horario, titulo, criado_por)
+     SELECT dia::date, '19h', 'Culto de celebração', $2 FROM generate_series($1::date, $1::date + interval '1 month' - interval '1 day', interval '1 day') dia
+     WHERE extract(dow FROM dia) = 0
+     ON CONFLICT (data, horario) DO NOTHING RETURNING id::text`, [mes + "-01", a.email]);
+  if (rows.length) await registrar(a, "criou os domingos na escala", "mês " + mes, { cultos: rows.length });
+  return c.json({ ok: true, criados: rows.length });
+});
+
+app.post("/admin/escala/eventos/:id/excluir", podePessoas, async (c) => {
+  const id = soId(c.req.param("id"));
+  if (!id) return c.json({ ok: false, erro: "id-invalido" }, 400);
+  const { rows: [e] } = await pool.query("DELETE FROM escala_eventos WHERE id = $1 RETURNING to_char(data, 'YYYY-MM-DD') AS data", [id]);
+  if (!e) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+  await registrar(quem(c), "excluiu culto da escala", "culto nº " + id, { data: e.data });
+  return c.json({ ok: true });
+});
+
+// Escala alguém numa função. Precisa ser voluntário ativo do ministério; os conflitos voltam como avisos.
+app.post("/admin/escala/eventos/:id/itens", podePessoas, async (c) => {
+  const a = quem(c);
+  const ev = soId(c.req.param("id"));
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const funcao = soId(d.funcao_id), pessoa = soId(d.pessoa_id);
+  if (!ev || !funcao || !pessoa) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  const { rows: [ok] } = await pool.query(
+    `SELECT e.data, f.vagas, mm.id AS membro, EXISTS (SELECT 1 FROM ministerio_membro_funcoes x WHERE x.membro_id = mm.id AND x.funcao_id = f.id) AS faz
+     FROM escala_eventos e CROSS JOIN ministerio_funcoes f
+     LEFT JOIN ministerio_membros mm ON mm.ministerio_id = f.ministerio_id AND mm.pessoa_id = $3 AND mm.ativo
+     WHERE e.id = $1 AND f.id = $2`, [ev, funcao, pessoa]);
+  if (!ok) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+  if (!ok.membro) return c.json({ ok: false, erro: "nao-e-voluntario" }, 400);
+  let item;
+  try {
+    ({ rows: [item] } = await pool.query(
+      "INSERT INTO escala_itens (evento_id, funcao_id, pessoa_id, criado_por) VALUES ($1,$2,$3,$4) RETURNING id::text", [ev, funcao, pessoa, a.email]));
+  } catch (e) {
+    if ((e as { code?: string }).code === "23505") return c.json({ ok: false, erro: "ja-escalado" }, 409);
+    throw e;
+  }
+  const { rows: [av] } = await pool.query(
+    `SELECT EXISTS (SELECT 1 FROM escala_indisponivel WHERE pessoa_id = $2 AND $3::date BETWEEN de AND ate) AS indisponivel,
+       (SELECT count(*)::int FROM escala_itens WHERE evento_id = $1 AND pessoa_id = $2) - 1 AS outras_funcoes,
+       (SELECT count(DISTINCT i.evento_id)::int FROM escala_itens i JOIN escala_eventos e ON e.id = i.evento_id
+          WHERE i.pessoa_id = $2 AND date_trunc('month', e.data) = date_trunc('month', $3::date)) AS vezes_no_mes,
+       (SELECT count(*)::int FROM escala_itens WHERE evento_id = $1 AND funcao_id = $4) AS na_funcao`,
+    [ev, pessoa, ok.data, funcao]);
+  const avisos: string[] = [];
+  if (av.indisponivel) avisos.push("indisponivel");
+  if (av.outras_funcoes > 0) avisos.push("outra-funcao");
+  if (!ok.faz) avisos.push("fora-da-funcao");
+  if (av.vezes_no_mes >= 4) avisos.push("muitas-vezes");
+  if (av.na_funcao > ok.vagas) avisos.push("acima-das-vagas");
+  await registrar(a, "escalou voluntário", "pessoa nº " + pessoa, { culto: ev, funcao });
+  return c.json({ ok: true, id: item.id, avisos, vezes_no_mes: av.vezes_no_mes });
+});
+
+// Muda a situação (pendente, confirmado, recusado) ou tira da escala
+app.post("/admin/escala/itens/:id", podePessoas, async (c) => {
+  const a = quem(c);
+  const id = soId(c.req.param("id"));
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  if (!id) return c.json({ ok: false, erro: "id-invalido" }, 400);
+  if (d.remover === true) {
+    const { rows: [r] } = await pool.query("DELETE FROM escala_itens WHERE id = $1 RETURNING pessoa_id::text, evento_id::text", [id]);
+    if (!r) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+    await registrar(a, "tirou da escala", "pessoa nº " + r.pessoa_id, { culto: r.evento_id });
+    return c.json({ ok: true });
+  }
+  const st = umDe(d.status, STATUS_ESCALA);
+  if (!st) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  const { rows: [r] } = await pool.query(
+    "UPDATE escala_itens SET status = $2, atualizado_em = now() WHERE id = $1 RETURNING pessoa_id::text, evento_id::text", [id, st]);
+  if (!r) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+  await registrar(a, "marcou a escala como " + st, "pessoa nº " + r.pessoa_id, { culto: r.evento_id });
+  return c.json({ ok: true });
+});
+
+app.post("/admin/escala/indisponivel", podePessoas, async (c) => {
+  const a = quem(c);
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const pessoa = soId(d.pessoa_id), de = data(d.de), ate = data(d.ate) || data(d.de);
+  if (!pessoa || !de || !ate) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  if (ate < de) return c.json({ ok: false, erro: "datas-invertidas" }, 400);
+  try {
+    const { rows: [r] } = await pool.query(
+      "INSERT INTO escala_indisponivel (pessoa_id, de, ate, criado_por) VALUES ($1,$2,$3,$4) RETURNING id::text", [pessoa, de, ate, a.email]);
+    await registrar(a, "marcou indisponibilidade", "pessoa nº " + pessoa, { de, ate });
+    return c.json({ ok: true, id: r.id });
+  } catch (e) {
+    if ((e as { code?: string }).code === "23503") return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+    throw e;
+  }
+});
+
+app.post("/admin/escala/indisponivel/:id/excluir", podePessoas, async (c) => {
+  const id = soId(c.req.param("id"));
+  if (!id) return c.json({ ok: false, erro: "id-invalido" }, 400);
+  const { rows: [r] } = await pool.query("DELETE FROM escala_indisponivel WHERE id = $1 RETURNING pessoa_id::text", [id]);
+  if (!r) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
+  await registrar(quem(c), "tirou indisponibilidade", "pessoa nº " + r.pessoa_id);
+  return c.json({ ok: true });
 });
 
 /* ---------- cadastros ---------- */

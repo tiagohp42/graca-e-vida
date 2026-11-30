@@ -167,6 +167,104 @@
   .tag.sit-transferido,.tag.sit-falecido,dialog.ficha .tag.sit-transferido,dialog.ficha .tag.sit-falecido{background:#ececec;color:#4a4a4a}
   .adm td.zap{white-space:nowrap}
   .adm-cab .cab-acoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+  /* Gestão: jornada e células */
+  .adm .jor-filtros{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:0 0 12px}
+  .adm .jor-filtros .check{display:flex;gap:8px;align-items:center;font-size:14px}
+  .adm .jor-filtros input[type=checkbox]{width:20px;height:20px;padding:0}
+  .adm .jor-filtros .btn[aria-pressed="true"]{background:#17120D;color:#fff;border-color:#17120D}
+  .adm .jor-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+  .adm .jor-lista li{border:1px solid #eee4d2;border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:start;background:#fff}
+  .adm .jor-lista .nome{font:inherit;font-weight:700;font-size:16px;background:none;border:0;padding:0;cursor:pointer;color:#17120D;text-align:left}
+  .adm .jor-lista .info{grid-column:1/-1;font-size:14px;color:#4A3F33;display:flex;flex-wrap:wrap;gap:4px 14px}
+  .adm .jor-lista .acoes{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .adm .jor-lista .acoes .btn{min-height:38px;padding:6px 12px;font-size:13px}
+  @media (max-width:560px){.adm .jor-lista li{grid-template-columns:1fr}.adm .jor-lista .acoes{justify-content:flex-start}}
+  .adm .atrasado,.adm .cel-card p.atrasado{color:#9b1c1c;font-weight:700}
+  .tag.et,dialog.ficha .tag.et{background:#efe6d2;color:#4A3F33}
+  .tag.et-novo,dialog.ficha .tag.et-novo{background:#e6eef8;color:#1f3e66}
+  .tag.et-contato_feito,.tag.et-voltou,dialog.ficha .tag.et-contato_feito,dialog.ficha .tag.et-voltou{background:#e9f2e4;color:#2f5520}
+  .tag.et-em_celula,.tag.et-decisao,dialog.ficha .tag.et-em_celula,dialog.ficha .tag.et-decisao{background:#fff1c9;color:#6b4a00}
+  .tag.et-discipulado,.tag.et-batismo,dialog.ficha .tag.et-discipulado,dialog.ficha .tag.et-batismo{background:#e6e1f3;color:#3b2f6b}
+  .tag.et-integrado,dialog.ficha .tag.et-integrado{background:#dcefd8;color:#1f4d1c}
+  .adm .cel-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+  .adm .cel-card{border:1px solid #eee4d2;border-radius:12px;padding:12px 14px;background:#fff;display:flex;flex-direction:column;gap:6px}
+  .adm .cel-card.inativa{opacity:.6}
+  .adm .cel-card h3{margin:0;font-size:17px}
+  .adm .cel-card p{margin:0;font-size:14px;color:#4A3F33}
+  .adm .cel-card .cel-num{font-variant-numeric:tabular-nums}
+  .adm .cel-card .acoes{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+  .adm .cel-card .acoes .btn{min-height:38px;font-size:13px}
+  dialog.pessoa .picker{position:relative}
+  dialog.pessoa .picker ul{list-style:none;margin:4px 0 0;padding:0;border:1px solid var(--borda);border-radius:8px;max-height:220px;overflow:auto;background:#fff}
+  dialog.pessoa .picker ul:empty{display:none}
+  dialog.pessoa .picker li button{width:100%;text-align:left;font:inherit;font-size:15px;background:none;border:0;border-bottom:1px solid #f1e9d9;padding:10px 12px;cursor:pointer}
+  dialog.pessoa .picker li button:hover,dialog.pessoa .picker li button:focus{background:#faf5ea}
+  dialog.pessoa .picker li.nada{padding:10px 12px;font-size:14px;color:var(--texto2)}
+  dialog.pessoa .picker.escolhido input[data-picker-q].ok{border-color:#3d8b4f;background:#f3faf3}
+  dialog.pessoa .linha-botoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  dialog.pessoa .linha-botoes .btn{min-height:44px}
+  dialog.pessoa .jor-hist,dialog.pessoa .cel-membros,dialog.pessoa .cel-reunioes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+  dialog.pessoa .jor-hist li,dialog.pessoa .cel-membros li,dialog.pessoa .cel-reunioes li{font-size:14px;background:#faf5ea;border-radius:8px;padding:8px 10px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+  dialog.pessoa .cel-membros li .esp,dialog.pessoa .cel-reunioes li .esp{flex:1}
+  dialog.pessoa .cel-membros li button,dialog.pessoa .cel-reunioes li button,dialog.pessoa .pes-liga button{font:inherit;font-size:13px;color:var(--ouro-escuro);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
+  dialog.pessoa .presenca{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px}
+  dialog.pessoa .presenca label{display:flex;gap:8px;align-items:center;font-size:15px;border:1px solid #eee4d2;border-radius:8px;padding:8px 10px;cursor:pointer}
+  dialog.pessoa .presenca label:has(input:checked){background:#f3faf3;border-color:#3d8b4f}
+  dialog.pessoa .pes-liga{font-size:14px;background:#faf5ea;border-radius:10px;padding:8px 12px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
+  dialog.pessoa [data-jor-motivo]{width:auto;min-height:44px}
+  /* Gestão: escala */
+  .adm .esc-vista{display:flex;gap:6px;flex-wrap:wrap}
+  .adm .esc-vista .btn[aria-pressed="true"]{background:#17120D;color:#fff;border-color:#17120D}
+  .adm .esc-mes{display:flex;align-items:center;gap:12px;margin:4px 0 8px}
+  .adm .esc-mes b{min-width:150px;text-align:center;font-size:17px}
+  .adm .esc-novo{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;align-items:end;background:#faf5ea;border-radius:12px;padding:12px;margin:10px 0}
+  .adm .esc-novo .campo{display:flex;flex-direction:column;gap:6px;min-width:0}
+  .adm .esc-novo input{font:inherit;font-size:16px;padding:9px 11px;border:1.5px solid var(--borda);border-radius:8px;background:#fff;width:100%;box-sizing:border-box}
+  .adm .esc-novo .linha-botoes{grid-column:1/-1;margin:0}
+  .adm .esc-sub{font-size:15px;margin:22px 0 6px;color:var(--ouro-escuro);text-transform:uppercase;letter-spacing:.05em}
+  .adm .esc-culto{border:1px solid #eee4d2;border-radius:12px;background:#fff;margin:10px 0;overflow:hidden}
+  .adm .esc-culto>header{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;background:#faf5ea;padding:10px 14px}
+  .adm .esc-culto>header b{font-size:16px}
+  .adm .esc-culto>header .acoes{display:flex;gap:10px}
+  .adm .esc-culto>header .acoes button{font:inherit;font-size:13px;color:var(--ouro-escuro);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
+  .adm .esc-culto.passado{opacity:.75}
+  .adm .esc-min{padding:8px 14px 10px;border-top:1px solid #f1e9d9}
+  .adm .esc-min h4{margin:4px 0 6px;font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:#4A3F33}
+  .adm .esc-fun{display:grid;grid-template-columns:150px 1fr;gap:6px 10px;align-items:start;padding:5px 0}
+  .adm .esc-fun .nome-f{font-size:14px;font-weight:600;padding-top:6px}
+  .adm .esc-fun .nome-f small{display:block;font-weight:400;color:var(--texto2)}
+  .adm .esc-fun .falta{color:#9a3b2b}
+  .adm .esc-pessoas{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .adm .esc-p{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:3px 4px 3px 10px;font-size:14px;background:#efe6d2;border:1px solid transparent}
+  .adm .esc-p.st-confirmado{background:#dcefd8;border-color:#a9d5a1}
+  .adm .esc-p.st-recusado{background:#fbe3d6;border-color:#f0b9a0;text-decoration:line-through}
+  .adm .esc-p.indisp{border-color:#9b1c1c;border-style:dashed}
+  .adm .esc-p button,.adm .esc-p a{font:inherit;font-size:13px;line-height:1;min-width:28px;min-height:28px;border:0;border-radius:999px;background:rgba(255,255,255,.7);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:#17120D;padding:0 6px}
+  .adm .esc-p button[aria-pressed="true"]{background:#17120D;color:#fff}
+  .adm .esc-pessoas select{font:inherit;font-size:14px;padding:6px 8px;border:1.5px dashed var(--borda);border-radius:999px;background:#fff;max-width:220px}
+  @media (max-width:560px){.adm .esc-fun{grid-template-columns:1fr}.adm .esc-fun .nome-f{padding-top:0}}
+  .adm .esc-tab{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+  .adm .esc-tab li{border:1px solid #eee4d2;border-radius:10px;padding:8px 12px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:14px;background:#fff}
+  .adm .esc-tab li .esp{flex:1}
+  .adm .esc-tab li.fora{opacity:.6}
+  .adm .esc-tab label{display:inline-flex;gap:5px;align-items:center;font-size:13px;border:1px solid #eee4d2;border-radius:999px;padding:4px 9px;cursor:pointer;background:#fff}
+  .adm .esc-tab label:has(input:checked){background:#f3faf3;border-color:#3d8b4f}
+  .adm .esc-tab input[type=checkbox]{width:16px;height:16px;padding:0;margin:0}
+  .adm .esc-tab input[type=text],.adm .esc-tab input[type=number]{font:inherit;font-size:15px;padding:6px 9px;border:1.5px solid var(--borda);border-radius:8px;background:#fff}
+  .adm .esc-tab input[type=text]{width:auto;flex:1 1 160px;min-width:0;max-width:280px}
+  .adm .esc-tab input[type=number]{width:64px;padding:4px 6px}
+  .adm .esc-tab label:has(input[type=number]){border:0;padding:0;background:none}
+  .adm .esc-tab button{font:inherit;font-size:13px;color:var(--ouro-escuro);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
+  .adm .picker{position:relative;margin-top:10px}
+  .adm .picker ul{list-style:none;margin:4px 0 0;padding:0;border:1px solid var(--borda);border-radius:8px;max-height:220px;overflow:auto;background:#fff}
+  .adm .picker ul:empty{display:none}
+  .adm .picker li button{width:100%;text-align:left;font:inherit;font-size:15px;background:none;border:0;border-bottom:1px solid #f1e9d9;padding:10px 12px;cursor:pointer}
+  .adm .picker li button:hover{background:#faf5ea}
+  .adm .picker li.nada{padding:10px 12px;font-size:14px;color:var(--texto2)}
+  .adm .picker input[data-picker-q]{font:inherit;font-size:16px;padding:9px 11px;border:1.5px solid var(--borda);border-radius:8px;background:#fff;width:100%;box-sizing:border-box}
+  .adm .picker input[data-picker-q].ok{border-color:#3d8b4f;background:#f3faf3}
+  .adm .esc-toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:50;background:#17120D;color:#fff;border-radius:12px;padding:12px 16px;max-width:min(520px,calc(100vw - 32px));box-shadow:0 10px 30px rgba(0,0,0,.3);font-size:15px;line-height:1.45}
+  .adm .esc-toast.alerta{background:#7a2a12}
   .adm .aniv-dias{display:flex;gap:6px;flex-wrap:wrap}
   .adm .aniv-dias .btn[aria-pressed="true"]{background:#17120D;color:#fff;border-color:#17120D}
   .adm .aniv{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
@@ -191,6 +289,9 @@
   dialog.pessoa .familia-info ul{margin:6px 0 0;padding-left:18px}
   dialog.pessoa .familia-info button{font:inherit;color:var(--ouro-escuro);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
   dialog.pessoa .msg-erro{color:#9b1c1c;margin:0 18px 10px}
+  dialog.pessoa .msg-erro.ok{color:#1e5b31}
+  dialog.pessoa .msg-erro.topo{margin:10px 18px 0;padding:8px 12px;border-radius:8px;background:#fdeaea;font-weight:600;position:sticky;top:76px;z-index:2;box-shadow:0 4px 12px rgba(0,0,0,.08)}
+  dialog.pessoa .msg-erro.topo.ok{background:#e6f4ea}
   dialog.pessoa .rodape-ficha .esp{flex:1}
   dialog.pessoa [hidden]{display:none!important}
   @media (max-width:720px){ .adm .aniv .qd{min-width:0;width:100%} }
@@ -292,6 +393,75 @@
       </form>
       <div class="tabela" data-tabela></div>
       <nav class="paginacao" data-paginacao aria-label="Páginas" hidden></nav>
+    </section>
+
+    <!-- Gestão da igreja (/gestao/, Super e Admin): jornada do visitante -->
+    <section class="equipe" data-sec="jornada" hidden>
+      <div class="cartao">
+        <div class="pes-topo">
+          <h2>Jornada do visitante</h2>
+          <button class="btn btn-preto btn-sm" type="button" data-jor-nova>+ Acompanhar pessoa</button>
+        </div>
+        <p class="msg">Quem está sendo acompanhado, em que etapa está, quem cuida e qual é o próximo passo. Quem vem pelo “Levar para Pessoas” já entra aqui como <b>Novo</b>.</p>
+        <div class="pes-resumo" data-jor-resumo></div>
+        <div class="jor-filtros">
+          <label class="check"><input type="checkbox" data-jor-atrasados> Só atrasados ou parados há 14 dias ou mais</label>
+          <button class="btn btn-borda btn-sm" type="button" data-jor-encerrados aria-pressed="false">Ver encerrados</button>
+        </div>
+        <div data-jor-lista><p class="msg">Carregando…</p></div>
+      </div>
+    </section>
+
+    <!-- Gestão da igreja (/gestao/, Super e Admin): células e relatório semanal -->
+    <section class="equipe" data-sec="celulas" hidden>
+      <div class="cartao">
+        <div class="pes-topo">
+          <h2>Células</h2>
+          <button class="btn btn-preto btn-sm" type="button" data-cel-nova>+ Nova célula</button>
+        </div>
+        <p class="msg">Cadastro das células, quem participa e o relatório de cada semana (presença e visitantes). Os números são das últimas 4 semanas.</p>
+        <div data-cel-lista><p class="msg">Carregando…</p></div>
+      </div>
+    </section>
+
+    <!-- Gestão da igreja (/gestao/, Super e Admin): escala de ministérios -->
+    <section class="equipe" data-sec="escala" hidden>
+      <div class="cartao">
+        <div class="pes-topo">
+          <h2>Escala de ministérios</h2>
+          <div class="esc-vista" role="group" aria-label="O que ver"><button class="btn btn-borda btn-sm" type="button" data-esc-vista="cultos" aria-pressed="true">Cultos do mês</button><button class="btn btn-borda btn-sm" type="button" data-esc-vista="equipes" aria-pressed="false">Equipes</button></div>
+        </div>
+        <div class="pes-resumo" data-esc-mins></div>
+        <div data-esc-cultos>
+          <div class="esc-mes"><button class="btn btn-borda btn-sm" type="button" data-esc-mes="-1" aria-label="Mês anterior">‹</button><b data-esc-mes-nome></b><button class="btn btn-borda btn-sm" type="button" data-esc-mes="1" aria-label="Próximo mês">›</button></div>
+          <div class="linha-botoes"><button class="btn btn-preto btn-sm" type="button" data-esc-domingos>Criar os domingos do mês</button><button class="btn btn-borda btn-sm" type="button" data-esc-novo>+ Culto ou evento</button></div>
+          <form class="esc-novo" data-esc-form hidden novalidate>
+            <input type="hidden" name="id">
+            <div class="campo"><label class="lbl" for="es-data">Data</label><input id="es-data" name="data" type="date" required></div>
+            <div class="campo"><label class="lbl" for="es-hora">Horário</label><input id="es-hora" name="horario" maxlength="20" value="19h"></div>
+            <div class="campo"><label class="lbl" for="es-tit">Nome</label><input id="es-tit" name="titulo" maxlength="80" value="Culto de celebração" list="esc-titulos"><datalist id="esc-titulos"><option value="Culto de celebração"><option value="Culto de oração"><option value="Arena UFC (jovens)"><option value="Macrocélula"><option value="Santa Ceia"><option value="Evento especial"></datalist></div>
+            <div class="linha-botoes"><button class="btn btn-preto btn-sm" type="submit">Salvar</button><button class="btn btn-borda btn-sm" type="button" data-esc-form-fechar>Cancelar</button></div>
+          </form>
+          <div data-esc-lista><p class="msg">Carregando…</p></div>
+        </div>
+        <div data-esc-equipes hidden>
+          <h3 class="esc-sub">Voluntários</h3>
+          <p class="msg">Marque em quais funções cada voluntário pode servir. Só quem está na equipe aparece na hora de escalar.</p>
+          <div data-esc-vol></div>
+          <div class="picker" data-esc-add-vol><label class="lbl" for="es-addv">Adicionar voluntário</label><input id="es-addv" type="search" placeholder="Nome (pessoa já cadastrada em Pessoas)" autocomplete="off" data-picker-q><ul data-picker-res></ul></div>
+          <h3 class="esc-sub">Funções e vagas por culto</h3>
+          <div data-esc-funcoes></div>
+          <h3 class="esc-sub">Indisponíveis (de hoje em diante)</h3>
+          <div data-esc-indisp></div>
+          <form class="esc-novo" data-esc-ind-form novalidate>
+            <div class="campo picker escolhido" data-esc-ind-pessoa><label class="lbl" for="es-indp">Quem</label><input type="hidden" name="pessoa_id"><input id="es-indp" type="search" placeholder="Nome" autocomplete="off" data-picker-q><ul data-picker-res></ul></div>
+            <div class="campo"><label class="lbl" for="es-de">De</label><input id="es-de" name="de" type="date" required></div>
+            <div class="campo"><label class="lbl" for="es-ate">Até</label><input id="es-ate" name="ate" type="date"></div>
+            <div class="linha-botoes"><button class="btn btn-borda btn-sm" type="submit">Marcar indisponível</button></div>
+          </form>
+        </div>
+      </div>
+      <div class="esc-toast" data-esc-toast role="status" hidden></div>
     </section>
 
     <!-- Gestão da igreja (/gestao/, Super e Admin): aniversariantes -->
@@ -489,6 +659,7 @@
     <div class="corpo">
       <input type="hidden" name="id">
       <p class="msg" data-pes-sub hidden></p>
+      <div class="pes-liga" data-pes-liga hidden></div>
       <h3>Dados pessoais</h3>
       <div class="grade">
         <div class="campo largo"><label class="lbl" for="pe-nome">Nome completo *</label><input id="pe-nome" name="nome" required maxlength="120" autocomplete="off"></div>
@@ -533,6 +704,108 @@
       <button class="btn btn-borda btn-sm perigo" type="button" data-pes-arquivar hidden>Arquivar</button>
     </div>
   </form>
+</dialog>
+<!-- Jornada de uma pessoa: etapa, quem acompanha, próximo passo, contatos -->
+<dialog class="ficha pessoa" data-jor-dlg aria-label="Jornada da pessoa">
+  <div class="topo-ficha"><h2 data-jor-titulo>Acompanhar pessoa</h2><button class="btn btn-borda btn-sm" type="button" data-jor-fechar>Fechar</button></div>
+  <p class="msg-erro topo" data-jor-erro hidden role="status"></p>
+  <div class="corpo">
+    <div class="picker" data-jor-escolher hidden>
+      <label class="lbl" for="jo-busca">Quem você vai acompanhar?</label>
+      <input id="jo-busca" type="search" placeholder="Digite o nome (pessoa já cadastrada em Pessoas)" autocomplete="off" data-picker-q>
+      <ul data-picker-res></ul>
+    </div>
+    <div data-jor-corpo hidden>
+      <p class="msg" data-jor-sub></p>
+      <h3>Acompanhamento</h3>
+      <form data-jor-form novalidate>
+        <div class="grade">
+          <div class="campo"><label class="lbl" for="jo-etapa">Etapa</label><select id="jo-etapa" name="etapa" data-jor-etapas></select></div>
+          <div class="campo"><label class="lbl" for="jo-resp">Quem acompanha</label>
+            <div class="picker escolhido" data-jor-resp><input type="hidden" name="responsavel_id"><input id="jo-resp" type="search" placeholder="Nome de quem cuida" autocomplete="off" data-picker-q><ul data-picker-res></ul></div></div>
+          <div class="campo largo"><label class="lbl" for="jo-pp">Próximo passo</label><input id="jo-pp" name="proximo_passo" maxlength="200" placeholder="Ex.: convidar para a célula de quinta"></div>
+          <div class="campo"><label class="lbl" for="jo-pe">Até quando</label><input id="jo-pe" name="proximo_em" type="date"></div>
+        </div>
+        <div class="linha-botoes"><button class="btn btn-preto btn-sm" type="submit">Salvar acompanhamento</button></div>
+      </form>
+      <h3>Registrar contato</h3>
+      <form data-jor-contato novalidate>
+        <div class="grade">
+          <div class="campo"><label class="lbl" for="jo-tipo">O que foi feito</label><select id="jo-tipo" name="tipo"><option value="whatsapp">WhatsApp</option><option value="ligacao">Ligação</option><option value="visita">Visita</option><option value="culto">Veio ao culto</option><option value="celula">Foi à célula</option><option value="outro">Outro</option></select></div>
+          <div class="campo"><label class="lbl" for="jo-q">Quando</label><input id="jo-q" name="quando" type="date"></div>
+          <div class="campo"><label class="lbl" for="jo-ne">Mudar a etapa para</label><select id="jo-ne" name="etapa" data-jor-etapas><option value="">Manter a etapa</option></select></div>
+          <div class="campo largo"><label class="lbl" for="jo-res">Resumo <span class="opc">(curto; nada de saúde, finanças ou aconselhamento)</span></label><input id="jo-res" name="resumo" maxlength="300" placeholder="Ex.: respondeu, vem domingo"></div>
+        </div>
+        <div class="linha-botoes"><button class="btn btn-ouro btn-sm" type="submit">Registrar contato</button></div>
+      </form>
+      <h3>Histórico</h3>
+      <ul class="jor-hist" data-jor-hist></ul>
+    </div>
+  </div>
+  <div class="rodape-ficha" data-jor-rodape hidden>
+    <a class="btn btn-borda btn-sm" data-jor-zap target="_blank" rel="noopener" hidden>WhatsApp</a>
+    <button class="btn btn-borda btn-sm" type="button" data-jor-ficha>Abrir ficha</button>
+    <span class="esp"></span>
+    <select data-jor-motivo aria-label="Motivo para encerrar"><option value="">Encerrar acompanhamento…</option><option value="integrado">Integrado na igreja</option><option value="mudou_de_cidade">Mudou de cidade</option><option value="outra_igreja">Foi para outra igreja</option><option value="sem_interesse">Sem interesse</option><option value="sem_contato">Sem contato</option><option value="outro">Outro motivo</option></select>
+    <button class="btn btn-borda btn-sm" type="button" data-jor-retomar hidden>Retomar acompanhamento</button>
+  </div>
+</dialog>
+
+<!-- Célula: dados, membros e relatório semanal -->
+<dialog class="ficha pessoa" data-cel-dlg aria-label="Célula">
+  <div class="topo-ficha"><h2 data-cel-titulo>Nova célula</h2><button class="btn btn-borda btn-sm" type="button" data-cel-fechar>Fechar</button></div>
+  <p class="msg-erro topo" data-cel-erro hidden role="status"></p>
+  <div class="corpo">
+    <div data-cel-reuniao-bloco hidden>
+      <h3 data-cel-reuniao-titulo>Relatório da reunião</h3>
+      <form data-cel-reuniao novalidate>
+        <div class="grade">
+          <div class="campo"><label class="lbl" for="cr-data">Data da reunião</label><input id="cr-data" name="data" type="date" required></div>
+          <div class="campo"><label class="lbl" for="cr-vis">Visitantes sem cadastro</label><input id="cr-vis" name="visitantes" type="number" min="0" max="200" inputmode="numeric" value="0"></div>
+          <div class="campo largo"><label class="check"><input type="checkbox" name="aconteceu" checked> A reunião aconteceu</label></div>
+        </div>
+        <div data-cel-presenca>
+          <p class="lbl">Quem estava <span class="opc" data-cel-conta></span></p>
+          <div class="presenca" data-cel-lista-presenca></div>
+        </div>
+        <div class="grade" style="margin-top:12px">
+          <div class="campo largo"><label class="lbl" for="cr-tema">Tema</label><input id="cr-tema" name="tema" maxlength="120"></div>
+          <div class="campo largo"><label class="lbl" for="cr-obs">Observações <span class="opc">(motivo se não teve reunião; pedidos de oração não ficam aqui)</span></label><input id="cr-obs" name="observacoes" maxlength="500"></div>
+        </div>
+        <div class="linha-botoes"><button class="btn btn-preto btn-sm" type="submit">Salvar relatório</button><button class="btn btn-borda btn-sm" type="button" data-cel-reuniao-fechar>Voltar para a célula</button></div>
+      </form>
+    </div>
+    <div data-cel-principal>
+      <form data-cel-form novalidate>
+        <input type="hidden" name="id">
+        <h3>Dados da célula</h3>
+        <div class="grade">
+          <div class="campo largo"><label class="lbl" for="ce-nome">Nome *</label><input id="ce-nome" name="nome" required maxlength="80" placeholder="Ex.: Célula Centro"></div>
+          <div class="campo"><label class="lbl" for="ce-lider">Líder</label>
+            <div class="picker escolhido" data-cel-lider><input type="hidden" name="lider_id"><input id="ce-lider" type="search" placeholder="Nome do líder" autocomplete="off" data-picker-q><ul data-picker-res></ul></div></div>
+          <div class="campo"><label class="lbl" for="ce-colider">Colíder</label>
+            <div class="picker escolhido" data-cel-colider><input type="hidden" name="colider_id"><input id="ce-colider" type="search" placeholder="Nome do colíder" autocomplete="off" data-picker-q><ul data-picker-res></ul></div></div>
+          <div class="campo"><label class="lbl" for="ce-dia">Dia</label><select id="ce-dia" name="dia_semana"><option value="">—</option><option value="0">Domingo</option><option value="1">Segunda</option><option value="2">Terça</option><option value="3">Quarta</option><option value="4">Quinta</option><option value="5">Sexta</option><option value="6">Sábado</option></select></div>
+          <div class="campo"><label class="lbl" for="ce-hora">Horário</label><input id="ce-hora" name="horario" maxlength="20" placeholder="20h"></div>
+          <div class="campo"><label class="lbl" for="ce-pub">Público</label><select id="ce-pub" name="publico"><option value="mista">Mista</option><option value="casais">Casais</option><option value="jovens">Jovens</option><option value="adolescentes">Adolescentes</option><option value="mulheres">Mulheres</option><option value="homens">Homens</option><option value="criancas">Crianças</option></select></div>
+          <div class="campo"><label class="lbl" for="ce-anf">Casa que recebe</label><input id="ce-anf" name="anfitriao" maxlength="80" placeholder="Ex.: casa da Ana"></div>
+          <div class="campo"><label class="lbl" for="ce-bai">Bairro</label><input id="ce-bai" name="bairro" maxlength="80"></div>
+          <div class="campo largo"><label class="lbl" for="ce-end">Endereço</label><input id="ce-end" name="endereco" maxlength="200"></div>
+          <div class="campo largo"><label class="lbl" for="ce-obs">Observações</label><input id="ce-obs" name="observacoes" maxlength="500"></div>
+          <div class="campo largo"><label class="check"><input type="checkbox" name="ativa" checked> Célula ativa</label></div>
+        </div>
+        <div class="linha-botoes"><button class="btn btn-preto btn-sm" type="submit">Salvar célula</button></div>
+      </form>
+      <div data-cel-extra hidden>
+        <h3>Membros <span class="opc" data-cel-n></span></h3>
+        <ul class="cel-membros" data-cel-membros></ul>
+        <div class="picker" data-cel-add><label class="lbl" for="ce-add">Adicionar membro</label><input id="ce-add" type="search" placeholder="Nome (pessoa já cadastrada em Pessoas)" autocomplete="off" data-picker-q><ul data-picker-res></ul></div>
+        <h3>Reuniões</h3>
+        <div class="linha-botoes"><button class="btn btn-ouro btn-sm" type="button" data-cel-lancar>+ Lançar reunião</button></div>
+        <ul class="cel-reunioes" data-cel-reunioes></ul>
+      </div>
+    </div>
+  </div>
 </dialog>
 <script src="/js/config.js"></script>
 <script type="module" src="/js/admin.js"></script>

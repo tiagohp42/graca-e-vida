@@ -36,7 +36,7 @@ const NIVEL: Record<string, string> = {
   tesouraria: "Tesouraria", lider: "Líder de célula", midia: "Mídia", conteudo: "Conteúdo (Graça Diária)",
 };
 const ABAS: Record<string, string> = {
-  oracao: "Pedidos de oração", visitantes: "Visitantes", inscricoes: "Inscrições", pessoas: "Pessoas", aniversariantes: "Aniversariantes",
+  oracao: "Pedidos de oração", visitantes: "Visitantes", inscricoes: "Inscrições", pessoas: "Pessoas", jornada: "Jornada", celulas: "Células", escala: "Escala", aniversariantes: "Aniversariantes",
   devocionais: "Graça Diária", eventos: "Eventos", avisos: "Recados da igreja", equipe: "Usuários", historico: "Histórico",
 };
 
@@ -44,7 +44,7 @@ const ABAS: Record<string, string> = {
 // Gestão da igreja (pessoas, famílias e, depois, escala, financeiro e relatórios) tem endereço e menu próprios
 const GESTAO = /^\/gestao(\/|$)/.test(location.pathname);
 const BASE = GESTAO ? "/gestao/" : "/equipe/";
-const SLUG: Record<string, string> = { oracao: "pedidos", visitantes: "visitantes", inscricoes: "inscricoes", pessoas: "pessoas", aniversariantes: "aniversariantes", eventos: "eventos", avisos: "avisos", devocionais: "graca-diaria", equipe: "usuarios", historico: "historico" };
+const SLUG: Record<string, string> = { oracao: "pedidos", visitantes: "visitantes", inscricoes: "inscricoes", pessoas: "pessoas", jornada: "jornada", celulas: "celulas", escala: "escala", aniversariantes: "aniversariantes", eventos: "eventos", avisos: "avisos", devocionais: "graca-diaria", equipe: "usuarios", historico: "historico" };
 const DO_SLUG: Record<string, string> = Object.fromEntries(Object.entries(SLUG).map(([k, v]) => [v, k]));
 function lerRota(): { aba?: string; id?: string } {
   const m = location.pathname.match(/\/(?:equipe|gestao)\/([a-z-]+)(?:\/(\d+))?/);
@@ -187,7 +187,7 @@ async function naConta(p: Res) {
 /* ---------- abas ---------- */
 function abasPermitidas(): string[] {
   const p = eu!.perm;
-  if (GESTAO) return p.pessoas ? ["pessoas", "aniversariantes"] : [];
+  if (GESTAO) return p.pessoas ? ["pessoas", "jornada", "celulas", "escala", "aniversariantes"] : [];
   return [...p.tabelas, ...(p.devocionais ? ["devocionais"] : []), ...(p.eventos ? ["eventos", "avisos"] : []), ...(p.usuarios ? ["equipe"] : []), "historico"];
 }
 function montarAbas() {
@@ -223,6 +223,9 @@ function abrir(nova: string, id?: string, trocarUrl = false) {
   }
   if (aba === "pessoas") { if (mudou) { formPes.reset(); pagPes = 1; } carregarPessoas(); if (id) abrirPessoa(id); return; }
   if (aba === "aniversariantes") return carregarAniversariantes();
+  if (aba === "jornada") return carregarJornada();
+  if (aba === "celulas") return carregarCelulas();
+  if (aba === "escala") return carregarEscala();
   if (aba === "devocionais") { formDev.hidden = true; return carregarDevocionais(); }
   if (aba === "eventos") return carregarEventos();
   if (aba === "avisos") return carregarAvisos();
@@ -970,6 +973,7 @@ async function abrirPessoa(id?: string) {
   pesAtual = null;
   $("[data-pes-titulo]", dlgPes).textContent = id ? "Carregando…" : "Cadastrar pessoa";
   $("[data-pes-sub]", dlgPes).hidden = true;
+  $("[data-pes-liga]", dlgPes).hidden = true;
   $("[data-pes-zap]", dlgPes).hidden = true;
   $("[data-pes-arquivar]", dlgPes).hidden = true;
   (fPes.elements.namedItem("id") as HTMLInputElement).value = "";
@@ -1000,6 +1004,13 @@ async function abrirPessoa(id?: string) {
     sub.innerHTML = "Nº " + esc(p.id) + " · " + tagSit(p.situacao) + (p.idade != null ? " · " + esc(p.idade) + " anos" : "") +
       (p.arquivado_em ? ' · <span class="tag bloq">Arquivado</span>' : "") + "<br><small>Cadastrado por " + esc(p.criado_por) + " em " + quando(p.criado_em) +
       (p.visitante_id ? " · veio do formulário de visitante nº " + esc(p.visitante_id) : "") + "</small>";
+    // Onde a pessoa está na jornada e em qual célula (com atalho para abrir)
+    const liga = $("[data-pes-liga]", dlgPes);
+    const jo = j.jornada as { etapa: string; encerrado: boolean } | null, ce = j.celula as { id: string; nome: string } | null;
+    liga.hidden = false;
+    liga.innerHTML = "<span>Jornada: " + (jo ? tagEtapa(jo.etapa) + (jo.encerrado ? " (encerrada)" : "") + ' <button type="button" data-liga-jornada>abrir</button>'
+      : '<button type="button" data-liga-jornada>acompanhar na Jornada</button>') + "</span>" +
+      "<span>Célula: " + (ce ? esc(ce.nome) + ' <button type="button" data-liga-celula="' + esc(ce.id) + '">abrir</button>' : "nenhuma") + "</span>";
     const zap = $<HTMLAnchorElement>("[data-pes-zap]", dlgPes);
     if (p.whatsapp) { zap.hidden = false; zap.href = linkZap(p.whatsapp); }
     const arq = $<HTMLButtonElement>("[data-pes-arquivar]", dlgPes);
@@ -1053,12 +1064,15 @@ async function salvarPessoa(confirmarDuplicado = false) {
 }
 fPes.addEventListener("submit", (e) => { e.preventDefault(); salvarPessoa(); });
 
-dlgPes.addEventListener("close", () => { if (aba === "pessoas" || aba === "aniversariantes") marcarRota(aba); });
+dlgPes.addEventListener("close", () => { if (["pessoas", "aniversariantes", "jornada", "celulas"].includes(aba)) marcarRota(aba); });
 dlgPes.addEventListener("click", async (e) => {
   const alvo = e.target as HTMLElement;
   if (alvo === dlgPes || alvo.closest("[data-pes-fechar]")) return dlgPes.close();
   const outro = alvo.closest<HTMLElement>("[data-pes-abrir]");
   if (outro) return abrirPessoa(outro.dataset.pesAbrir!);
+  if (alvo.closest("[data-liga-jornada]") && pesAtual) { const id = String(pesAtual.id); dlgPes.close(); return abrirJornada(id); }
+  const lc = alvo.closest<HTMLElement>("[data-liga-celula]");
+  if (lc) { dlgPes.close(); return abrirCelula(lc.dataset.ligaCelula); }
   if (alvo.closest("[data-pes-arquivar]") && pesAtual) {
     const arquivar = !pesAtual.arquivado_em;
     if (!confirm(arquivar ? "Arquivar esta pessoa? Ela sai da lista e dos aniversariantes, mas nada é apagado. Dá para reativar depois." : "Reativar esta pessoa?")) return;
@@ -1100,6 +1114,685 @@ $('[data-sec="pessoas"]').addEventListener("click", (e) => {
 listaPes.addEventListener("keydown", (e) => {
   const tr = (e.target as HTMLElement).closest<HTMLElement>("[data-pes-abrir]");
   if (tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); abrirPessoa(tr.dataset.pesAbrir!); }
+});
+
+/* ---------- Gestão: escolher uma pessoa já cadastrada (busca por nome) ---------- */
+type Escolha = { id: string; nome: string };
+const hojeLocal = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+const dm = (iso: unknown) => { const s = String(iso || ""); return s.length >= 10 ? s.slice(8, 10) + "/" + s.slice(5, 7) : ""; };
+function picker(caixa: HTMLElement, aoEscolher: (p: Escolha) => void) {
+  const q = $<HTMLInputElement>("[data-picker-q]", caixa), res = $("[data-picker-res]", caixa);
+  const oculto = caixa.querySelector<HTMLInputElement>("input[type=hidden]");
+  let t = 0, seq = 0;
+  q.addEventListener("input", () => {
+    if (oculto) { oculto.value = ""; q.classList.remove("ok"); }
+    clearTimeout(t);
+    const termo = q.value.trim();
+    if (termo.length < 2) { res.innerHTML = ""; return; }
+    t = window.setTimeout(async () => {
+      const meu = ++seq;
+      try {
+        const j = await api("/admin/pessoas?q=" + encodeURIComponent(termo));
+        if (meu !== seq) return;
+        const ls = j.linhas as Linha[];
+        res.innerHTML = ls.length
+          ? ls.slice(0, 8).map((l) => '<li><button type="button" data-escolher="' + esc(l.id) + '" data-nome="' + esc(l.nome) + '">' + esc(l.nome) +
+              (l.bairro ? " <small>· " + esc(l.bairro) + "</small>" : "") + "</button></li>").join("")
+          : '<li class="nada">Ninguém com esse nome em Pessoas. Cadastre primeiro na aba Pessoas.</li>';
+      } catch { res.innerHTML = '<li class="nada">Não conseguimos buscar agora.</li>'; }
+    }, 250);
+  });
+  res.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-escolher]");
+    if (!b) return;
+    res.innerHTML = "";
+    const p = { id: b.dataset.escolher!, nome: b.dataset.nome! };
+    if (oculto) { oculto.value = p.id; q.value = p.nome; q.classList.add("ok"); } else q.value = "";
+    aoEscolher(p);
+  });
+}
+function definirEscolha(caixa: HTMLElement, id: unknown, nome: unknown) {
+  const q = $<HTMLInputElement>("[data-picker-q]", caixa), oculto = caixa.querySelector<HTMLInputElement>("input[type=hidden]");
+  if (oculto) oculto.value = id ? String(id) : "";
+  q.value = id ? String(nome || "") : "";
+  q.classList.toggle("ok", !!id);
+  $("[data-picker-res]", caixa).innerHTML = "";
+}
+function msgDlg(el: HTMLElement, texto: string, ok = false) {
+  // A mensagem fica fixa logo abaixo do título da janela; some sozinha depois de alguns segundos se for de sucesso
+  el.hidden = !texto; el.textContent = texto; el.classList.toggle("ok", ok);
+  clearTimeout(Number(el.dataset.t || 0));
+  if (texto && ok) el.dataset.t = String(window.setTimeout(() => { el.hidden = true; }, 5000));
+}
+
+/* ---------- Gestão: jornada do visitante ---------- */
+const ETAPA: Record<string, string> = {
+  novo: "Novo", contato_feito: "Contato feito", voltou: "Voltou", em_celula: "Em célula",
+  decisao: "Decisão", discipulado: "Discipulado", batismo: "Batismo", integrado: "Integrado",
+};
+const TIPO_CONTATO: Record<string, string> = { whatsapp: "WhatsApp", ligacao: "Ligação", visita: "Visita", culto: "Veio ao culto", celula: "Foi à célula", outro: "Outro" };
+const MOTIVO_FIM: Record<string, string> = {
+  integrado: "integrado na igreja", mudou_de_cidade: "mudou de cidade", outra_igreja: "foi para outra igreja",
+  sem_interesse: "sem interesse", sem_contato: "sem contato", outro: "outro motivo",
+};
+const tagEtapa = (e: unknown) => '<span class="tag et et-' + esc(e) + '">' + esc(ETAPA[String(e)] || e) + "</span>";
+document.querySelectorAll<HTMLSelectElement>("[data-jor-etapas]").forEach((sel) => {
+  sel.insertAdjacentHTML("beforeend", Object.entries(ETAPA).map(([v, t]) => '<option value="' + v + '">' + t + "</option>").join(""));
+});
+let jorEncerrados = false, jorEtapa = "", jorHoje = "";
+let jorLinhas: Linha[] = [];
+const jorAtrasado = (l: Linha) => !!l.proximo_em && String(l.proximo_em) < jorHoje;
+const jorParado = (l: Linha) => Number(l.dias_parado) >= 14;
+async function carregarJornada() {
+  const caixa = $("[data-jor-lista]");
+  caixa.innerHTML = '<p class="msg">Carregando…</p>';
+  try {
+    const j = await api("/admin/jornada" + (jorEncerrados ? "?encerrados=1" : ""));
+    jorLinhas = j.linhas; jorHoje = j.hoje;
+    desenharJornada();
+  } catch {
+    caixa.innerHTML = '<div class="aviso-erro">Não conseguimos carregar a jornada agora. <button class="btn btn-borda btn-sm" type="button" data-jor-recarregar>Tentar de novo</button></div>';
+  }
+}
+function desenharJornada() {
+  const so = $<HTMLInputElement>("[data-jor-atrasados]").checked;
+  const cont: Record<string, number> = {};
+  jorLinhas.forEach((l) => { cont[String(l.etapa)] = (cont[String(l.etapa)] || 0) + 1; });
+  $("[data-jor-resumo]").innerHTML = jorEncerrados || !jorLinhas.length ? "" :
+    '<button type="button" data-etapa="" aria-pressed="' + (jorEtapa === "") + '">Todas <b>' + jorLinhas.length + "</b></button>" +
+    Object.keys(ETAPA).filter((k) => cont[k]).map((k) => '<button type="button" data-etapa="' + k + '" aria-pressed="' + (jorEtapa === k) + '">' + ETAPA[k] + " <b>" + cont[k] + "</b></button>").join("");
+  const ls = jorLinhas.filter((l) => (!jorEtapa || l.etapa === jorEtapa) && (jorEncerrados || !so || jorAtrasado(l) || jorParado(l)));
+  const atencao = jorLinhas.filter((l) => jorAtrasado(l) || jorParado(l)).length;
+  $("[data-jor-lista]").innerHTML = !ls.length
+    ? vazio(jorEncerrados ? "Nenhum acompanhamento encerrado." : jorLinhas.length ? "Ninguém nesse filtro." : "Ninguém em acompanhamento. Toque em “Acompanhar pessoa” ou leve um visitante para Pessoas.")
+    : '<ul class="jor-lista">' + ls.map((l) => {
+      const dias = Number(l.dias_parado);
+      const info = jorEncerrados
+        ? "<span>Encerrado em " + esc(dm(l.encerrado_em)) + " · " + esc(MOTIVO_FIM[String(l.motivo_fim)] || "") + "</span>"
+        : "<span>👤 " + (l.responsavel ? esc(l.responsavel) : "Sem responsável") + "</span>" +
+          (l.proximo_passo || l.proximo_em ? '<span class="' + (jorAtrasado(l) ? "atrasado" : "") + '">➡️ ' + esc(l.proximo_passo || "Próximo passo") +
+            (l.proximo_em ? " · até " + esc(dm(l.proximo_em)) + (jorAtrasado(l) ? " (atrasado)" : "") : "") + "</span>" : '<span class="atrasado">Sem próximo passo</span>') +
+          '<span class="' + (jorParado(l) ? "atrasado" : "") + '">⏱ ' + (dias === 0 ? "atualizado hoje" : "parado há " + dias + (dias === 1 ? " dia" : " dias")) + "</span>" +
+          (l.ultimo_contato ? "<span>Último contato: " + esc(dm(l.ultimo_contato)) + " · " + esc(TIPO_CONTATO[String(l.ultimo_tipo)] || "") + "</span>" : "") +
+          (l.celula ? "<span>🏠 " + esc(l.celula) + "</span>" : "");
+      return '<li><button class="nome" type="button" data-jor-abrir="' + esc(l.id) + '">' + esc(l.nome) + "</button>" +
+        '<div class="acoes">' + tagEtapa(l.etapa) +
+        (l.whatsapp ? '<a class="btn btn-borda btn-sm" href="' + esc(linkZap(l.whatsapp)) + '" target="_blank" rel="noopener">WhatsApp</a>' : "") +
+        (jorEncerrados ? "" : '<button class="btn btn-ouro btn-sm" type="button" data-jor-contatar="' + esc(l.id) + '">Registrar contato</button>') + "</div>" +
+        '<div class="info">' + info + "</div></li>";
+    }).join("") + "</ul>";
+  status.textContent = jorEncerrados ? "" : jorLinhas.length + (jorLinhas.length === 1 ? " pessoa em acompanhamento" : " pessoas em acompanhamento") +
+    (atencao ? " · " + atencao + (atencao === 1 ? " precisa de atenção" : " precisam de atenção") : "");
+}
+$('[data-sec="jornada"]').addEventListener("click", (e) => {
+  const alvo = e.target as HTMLElement;
+  if (alvo.closest("[data-jor-recarregar]")) return void carregarJornada();
+  const et = alvo.closest<HTMLElement>("[data-etapa]");
+  if (et) { jorEtapa = et.dataset.etapa!; return desenharJornada(); }
+  const enc = alvo.closest<HTMLButtonElement>("[data-jor-encerrados]");
+  if (enc) {
+    jorEncerrados = !jorEncerrados; jorEtapa = "";
+    enc.setAttribute("aria-pressed", String(jorEncerrados));
+    enc.textContent = jorEncerrados ? "Ver em acompanhamento" : "Ver encerrados";
+    return void carregarJornada();
+  }
+  if (alvo.closest("[data-jor-nova]")) return void abrirJornada();
+  const ab = alvo.closest<HTMLElement>("[data-jor-abrir]");
+  if (ab) return void abrirJornada(ab.dataset.jorAbrir);
+  const ct = alvo.closest<HTMLElement>("[data-jor-contatar]");
+  if (ct) return void abrirJornada(ct.dataset.jorContatar, true);
+});
+$("[data-jor-atrasados]").addEventListener("change", desenharJornada);
+
+const dlgJor = $<HTMLDialogElement>("[data-jor-dlg]");
+const fJor = $<HTMLFormElement>("[data-jor-form]");
+const fCont = $<HTMLFormElement>("[data-jor-contato]");
+const erroJor = $("[data-jor-erro]");
+const respJor = $("[data-jor-resp]");
+let jorId = "";
+const ERROS_JOR: Record<string, string> = {
+  "responsavel-e-a-pessoa": "A pessoa não pode acompanhar a si mesma. Escolha outra pessoa.",
+  "data-no-futuro": "A data do contato não pode ser no futuro.",
+  "faltam-dados": "Escolha o que foi feito.",
+  "pessoa-nao-encontrada": "Essa pessoa não existe mais em Pessoas.",
+};
+picker($("[data-jor-escolher]"), (p) => { abrirJornada(p.id); });
+picker(respJor, () => {});
+async function abrirJornada(id?: string, focarContato = false) {
+  jorId = id || "";
+  msgDlg(erroJor, "");
+  $("[data-jor-escolher]").hidden = !!id;
+  $("[data-jor-corpo]").hidden = true;
+  $("[data-jor-rodape]").hidden = true;
+  $("[data-jor-titulo]").textContent = id ? "Carregando…" : "Acompanhar pessoa";
+  if (!dlgJor.open) dlgJor.showModal();
+  if (!id) {
+    const q = $<HTMLInputElement>("[data-jor-escolher] [data-picker-q]");
+    q.value = ""; $("[data-jor-escolher] [data-picker-res]").innerHTML = ""; q.focus();
+    return;
+  }
+  try {
+    const j = await api("/admin/jornada/" + id);
+    const p = j.pessoa as Linha, jo = j.jornada as Linha | null;
+    $("[data-jor-titulo]").textContent = String(p.nome);
+    $("[data-jor-sub]").innerHTML = tagSit(p.situacao) + " · " + (jo
+      ? tagEtapa(jo.etapa) + (jo.encerrado_em ? " · encerrado em " + esc(dm(jo.encerrado_em)) + " (" + esc(MOTIVO_FIM[String(jo.motivo_fim)] || "") + ")" : "")
+      : "ainda não está sendo acompanhada. Escolha a etapa e toque em “Salvar acompanhamento”.");
+    fJor.reset(); fCont.reset();
+    const campo = (f: HTMLFormElement, n: string) => f.elements.namedItem(n) as HTMLInputElement;
+    campo(fJor, "etapa").value = String(jo?.etapa || "novo");
+    definirEscolha(respJor, jo?.responsavel_id, jo?.responsavel);
+    campo(fJor, "proximo_passo").value = String(jo?.proximo_passo || "");
+    campo(fJor, "proximo_em").value = String(jo?.proximo_em || "");
+    campo(fCont, "quando").value = hojeLocal();
+    campo(fCont, "quando").max = hojeLocal();
+    const contatos = j.contatos as Linha[];
+    $("[data-jor-hist]").innerHTML = contatos.length ? contatos.map((x) => "<li><b>" + esc(dm(x.quando)) + "</b> " + esc(TIPO_CONTATO[String(x.tipo)] || x.tipo) +
+      (x.resumo ? " · " + esc(x.resumo) : "") + (x.etapa_antes !== x.etapa_depois ? " · " + tagEtapa(x.etapa_antes) + " → " + tagEtapa(x.etapa_depois) : "") +
+      " <small>(" + esc(x.feito_por) + ")</small></li>").join("") : "<li>Nenhum contato registrado ainda.</li>";
+    const zapJ = $<HTMLAnchorElement>("[data-jor-zap]");
+    zapJ.hidden = !p.whatsapp;
+    if (p.whatsapp) zapJ.href = linkZap(p.whatsapp);
+    const motivo = $<HTMLSelectElement>("[data-jor-motivo]");
+    motivo.value = ""; motivo.hidden = !jo || !!jo.encerrado_em;
+    $("[data-jor-retomar]").hidden = !jo?.encerrado_em;
+    $("[data-jor-corpo]").hidden = false;
+    $("[data-jor-rodape]").hidden = false;
+    if (focarContato) { fCont.scrollIntoView({ block: "center" }); (fCont.elements.namedItem("tipo") as HTMLSelectElement).focus(); }
+  } catch (e) {
+    $("[data-jor-titulo]").textContent = "Jornada";
+    msgDlg(erroJor, (e as { status?: number }).status === 404 ? "Essa pessoa não existe ou você não tem acesso a ela." : "Não conseguimos abrir agora. Tente de novo.");
+  }
+}
+async function salvarJornada() {
+  const dados = Object.fromEntries(new FormData(fJor).entries());
+  try {
+    await api("/admin/jornada/" + jorId, { method: "POST", body: JSON.stringify(dados) });
+    await abrirJornada(jorId);
+    msgDlg(erroJor, "Acompanhamento salvo.", true);
+  } catch (x) { msgDlg(erroJor, ERROS_JOR[(x as Error).message] || "Não conseguimos salvar agora. Tente de novo."); }
+}
+fJor.addEventListener("submit", (e) => { e.preventDefault(); salvarJornada(); });
+fCont.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const dados = Object.fromEntries(new FormData(fCont).entries());
+  try {
+    await api("/admin/jornada/" + jorId + "/contato", { method: "POST", body: JSON.stringify(dados) });
+    await abrirJornada(jorId);
+    msgDlg(erroJor, "Contato registrado.", true);
+  } catch (x) { msgDlg(erroJor, ERROS_JOR[(x as Error).message] || "Não conseguimos registrar agora. Tente de novo."); }
+});
+$("[data-jor-motivo]").addEventListener("change", async (e) => {
+  const sel = e.target as HTMLSelectElement;
+  if (!sel.value) return;
+  if (!confirm("Encerrar o acompanhamento (" + MOTIVO_FIM[sel.value] + ")? Dá para retomar depois.")) { sel.value = ""; return; }
+  try {
+    await api("/admin/jornada/" + jorId + "/encerrar", { method: "POST", body: JSON.stringify({ motivo: sel.value }) });
+    await abrirJornada(jorId);
+    msgDlg(erroJor, "Acompanhamento encerrado.", true);
+  } catch { msgDlg(erroJor, "Não conseguimos encerrar agora. Tente de novo."); }
+});
+$("[data-jor-retomar]").addEventListener("click", () => { salvarJornada(); });
+$("[data-jor-ficha]").addEventListener("click", () => { const id = jorId; dlgJor.close(); abrirPessoa(id); });
+$("[data-jor-fechar]").addEventListener("click", () => dlgJor.close());
+dlgJor.addEventListener("close", () => { if (aba === "jornada") carregarJornada(); });
+
+/* ---------- Gestão: células e relatório semanal ---------- */
+const PUBLICO: Record<string, string> = { mista: "Mista", casais: "Casais", jovens: "Jovens", adolescentes: "Adolescentes", mulheres: "Mulheres", homens: "Homens", criancas: "Crianças" };
+const diasEntre = (a: string, b: string) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
+async function carregarCelulas() {
+  const caixa = $("[data-cel-lista]");
+  caixa.innerHTML = '<p class="msg">Carregando…</p>';
+  try {
+    const j = await api("/admin/celulas");
+    const cs = j.celulas as Linha[], hoje = String(j.hoje);
+    const semRel = (c: Linha) => !!c.ativa && (!c.ultima || diasEntre(String(c.ultima), hoje) > 8);
+    caixa.innerHTML = !cs.length ? vazio("Nenhuma célula cadastrada. Toque em “Nova célula” para começar.") :
+      '<div class="cel-grade">' + cs.map((c) => '<div class="cel-card' + (c.ativa ? "" : " inativa") + '"><h3>' + esc(c.nome) + (c.ativa ? "" : " <small>(inativa)</small>") + "</h3>" +
+        '<p><span class="tag">' + esc(PUBLICO[String(c.publico)] || c.publico) + "</span>" +
+        (c.dia_semana != null ? " · " + esc(DIA_SEMANA[Number(c.dia_semana)]) : "") + (c.horario ? " · " + esc(c.horario) : "") + (c.bairro ? " · " + esc(c.bairro) : "") + "</p>" +
+        "<p>Líder: " + (c.lider ? esc(c.lider) : "<i>sem líder</i>") + "</p>" +
+        '<p class="cel-num">' + esc(c.membros) + (Number(c.membros) === 1 ? " membro" : " membros") +
+        (c.reunioes_4s ? " · " + esc(c.reunioes_4s) + (Number(c.reunioes_4s) === 1 ? " reunião" : " reuniões") + ", média de " + esc(c.media_presentes ?? 0) + " presentes e " + esc(c.media_visitantes ?? 0) + " visitantes" : "") + "</p>" +
+        '<p class="' + (semRel(c) ? "atrasado" : "") + '">' + (c.ultima ? "Último relatório: " + esc(dm(c.ultima)) + (semRel(c) ? " (há " + diasEntre(String(c.ultima), hoje) + " dias)" : "") : (c.ativa ? "Nenhum relatório lançado" : "")) + "</p>" +
+        '<div class="acoes">' + (c.ativa ? '<button class="btn btn-ouro btn-sm" type="button" data-cel-lancar-id="' + esc(c.id) + '">Lançar reunião</button>' : "") +
+        '<button class="btn btn-borda btn-sm" type="button" data-cel-abrir="' + esc(c.id) + '">Abrir</button></div></div>').join("") + "</div>";
+    const ativas = cs.filter((c) => c.ativa), faltam = cs.filter(semRel).length;
+    status.textContent = ativas.length + (ativas.length === 1 ? " célula ativa" : " células ativas") + (faltam ? " · " + faltam + " sem relatório nos últimos 8 dias" : "");
+  } catch {
+    caixa.innerHTML = '<div class="aviso-erro">Não conseguimos carregar as células agora. <button class="btn btn-borda btn-sm" type="button" data-cel-recarregar>Tentar de novo</button></div>';
+  }
+}
+$('[data-sec="celulas"]').addEventListener("click", (e) => {
+  const alvo = e.target as HTMLElement;
+  if (alvo.closest("[data-cel-recarregar]")) return void carregarCelulas();
+  if (alvo.closest("[data-cel-nova]")) return void abrirCelula();
+  const l = alvo.closest<HTMLElement>("[data-cel-lancar-id]");
+  if (l) return void abrirCelula(l.dataset.celLancarId, true);
+  const ab = alvo.closest<HTMLElement>("[data-cel-abrir]");
+  if (ab) return void abrirCelula(ab.dataset.celAbrir);
+});
+
+const dlgCel = $<HTMLDialogElement>("[data-cel-dlg]");
+const fCel = $<HTMLFormElement>("[data-cel-form]");
+const fReu = $<HTMLFormElement>("[data-cel-reuniao]");
+const erroCel = $("[data-cel-erro]");
+const liderCel = $("[data-cel-lider]"), coliderCel = $("[data-cel-colider]");
+let celId = "", celDia: number | null = null, celMembros: Linha[] = [];
+const ERROS_CEL: Record<string, string> = {
+  "faltam-dados": "Dê um nome para a célula.",
+  "lider-e-colider-iguais": "Líder e colíder precisam ser pessoas diferentes.",
+  "pessoa-nao-encontrada": "O líder ou o colíder não existe mais em Pessoas.",
+  "data-no-futuro": "A data da reunião não pode ser no futuro.",
+};
+picker(liderCel, () => {});
+picker(coliderCel, () => {});
+picker($("[data-cel-add]"), async (p) => {
+  try {
+    const pj = await api("/admin/pessoas/" + p.id);
+    const atual = pj.celula as { id: string; nome: string } | null;
+    if (atual && atual.id === celId) { msgDlg(erroCel, p.nome + " já está nesta célula."); return; }
+    if (atual && !confirm(p.nome + " está na célula “" + atual.nome + "”. Trocar para esta?")) return;
+    await api("/admin/celulas/" + celId + "/membros", { method: "POST", body: JSON.stringify({ pessoa_id: p.id }) });
+    await abrirCelula(celId);
+    msgDlg(erroCel, p.nome + (atual ? " trocou de célula." : " entrou na célula."), true);
+  } catch { msgDlg(erroCel, "Não conseguimos adicionar agora. Tente de novo."); }
+});
+async function abrirCelula(id?: string, lancar = false) {
+  celId = id || "";
+  msgDlg(erroCel, "");
+  $("[data-cel-reuniao-bloco]").hidden = true;
+  $("[data-cel-principal]").hidden = false;
+  $("[data-cel-extra]").hidden = true;
+  fCel.reset();
+  definirEscolha(liderCel, "", ""); definirEscolha(coliderCel, "", "");
+  $("[data-cel-titulo]").textContent = id ? "Carregando…" : "Nova célula";
+  if (!dlgCel.open) dlgCel.showModal();
+  if (!id) { (fCel.elements.namedItem("nome") as HTMLInputElement).focus(); return; }
+  try {
+    const j = await api("/admin/celulas/" + id);
+    const c = j.celula as Linha;
+    const campo = (n: string) => fCel.elements.namedItem(n) as HTMLInputElement;
+    for (const k of ["id", "nome", "horario", "publico", "anfitriao", "bairro", "endereco", "observacoes"]) campo(k).value = c[k] == null ? "" : String(c[k]);
+    campo("dia_semana").value = c.dia_semana == null ? "" : String(c.dia_semana);
+    campo("ativa").checked = c.ativa === true;
+    definirEscolha(liderCel, c.lider_id, c.lider); definirEscolha(coliderCel, c.colider_id, c.colider);
+    celDia = c.dia_semana == null ? null : Number(c.dia_semana);
+    celMembros = j.membros as Linha[];
+    $("[data-cel-titulo]").textContent = String(c.nome);
+    $("[data-cel-n]").textContent = "(" + celMembros.length + ")";
+    $("[data-cel-membros]").innerHTML = celMembros.length ? celMembros.map((m) => "<li><b>" + esc(m.nome) + "</b> " + tagSit(m.situacao) +
+      " <small>desde " + esc(dm(m.desde)) + '</small><span class="esp"></span>' +
+      (m.whatsapp ? '<a href="' + esc(linkZap(m.whatsapp)) + '" target="_blank" rel="noopener">WhatsApp</a>' : "") +
+      '<button type="button" data-cel-tirar="' + esc(m.id) + '" data-nome="' + esc(m.nome) + '">Tirar da célula</button></li>').join("")
+      : "<li>Ninguém ainda. Adicione abaixo.</li>";
+    const rs = j.reunioes as Linha[];
+    $("[data-cel-reunioes]").innerHTML = rs.length ? rs.map((r) => "<li><b>" + esc(dm(r.data)) + "</b> " +
+      (r.aconteceu ? esc(r.presentes) + " presentes · " + esc(r.visitantes) + " visitantes" + (r.tema ? " · " + esc(r.tema) : "") : "<i>não teve reunião</i>") +
+      '<span class="esp"></span><button type="button" data-cel-editar="' + esc(r.data) + '">Corrigir</button></li>').join("")
+      : "<li>Nenhuma reunião lançada ainda.</li>";
+    $("[data-cel-extra]").hidden = false;
+    if (lancar) abrirReuniao();
+  } catch (e) {
+    $("[data-cel-titulo]").textContent = "Célula";
+    msgDlg(erroCel, (e as { status?: number }).status === 404 ? "Essa célula não existe mais." : "Não conseguimos abrir agora. Tente de novo.");
+  }
+}
+// Data sugerida: o último dia da semana da célula até hoje (ou hoje, se a célula não tem dia definido)
+function ultimaReuniao(): string {
+  const hoje = hojeLocal();
+  if (celDia == null) return hoje;
+  const d = new Date(hoje + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() - celDia + 7) % 7));
+  return d.toISOString().slice(0, 10);
+}
+function contarPresenca() {
+  const marcados = fReu.querySelectorAll("input[name=presente]:checked").length;
+  $("[data-cel-conta]").textContent = "(" + marcados + " de " + celMembros.length + ")";
+}
+async function carregarReuniao(dia: string) {
+  const campo = (n: string) => fReu.elements.namedItem(n) as HTMLInputElement;
+  $("[data-cel-lista-presenca]").innerHTML = celMembros.length
+    ? celMembros.map((m) => '<label><input type="checkbox" name="presente" value="' + esc(m.id) + '"> ' + esc(m.como_chamar || m.nome) + "</label>").join("")
+    : '<p class="msg">A célula ainda não tem membros. Adicione os membros primeiro.</p>';
+  try {
+    const j = await api("/admin/celulas/" + celId + "/reuniao?data=" + dia);
+    const r = j.reuniao as Linha | null;
+    campo("aconteceu").checked = r ? r.aconteceu === true : true;
+    campo("visitantes").value = r ? String(r.visitantes) : "0";
+    campo("tema").value = r?.tema ? String(r.tema) : "";
+    campo("observacoes").value = r?.observacoes ? String(r.observacoes) : "";
+    const presentes = new Set(j.presentes as string[]);
+    fReu.querySelectorAll<HTMLInputElement>("input[name=presente]").forEach((x) => { x.checked = presentes.has(x.value); });
+    $("[data-cel-reuniao-titulo]").textContent = (r ? "Corrigir o relatório de " : "Relatório da reunião de ") + dm(dia);
+  } catch { msgDlg(erroCel, "Não conseguimos carregar essa data agora."); }
+  $("[data-cel-presenca]").hidden = !campo("aconteceu").checked;
+  contarPresenca();
+}
+function abrirReuniao(dia?: string) {
+  msgDlg(erroCel, "");
+  $("[data-cel-principal]").hidden = true;
+  $("[data-cel-reuniao-bloco]").hidden = false;
+  fReu.reset();
+  const d = fReu.elements.namedItem("data") as HTMLInputElement;
+  d.max = hojeLocal();
+  d.value = dia || ultimaReuniao();
+  carregarReuniao(d.value);
+}
+(fReu.elements.namedItem("data") as HTMLInputElement).addEventListener("change", (e) => { const v = (e.target as HTMLInputElement).value; if (v) carregarReuniao(v); });
+(fReu.elements.namedItem("aconteceu") as HTMLInputElement).addEventListener("change", (e) => { $("[data-cel-presenca]").hidden = !(e.target as HTMLInputElement).checked; });
+fReu.addEventListener("change", (e) => { if ((e.target as HTMLInputElement).name === "presente") contarPresenca(); });
+fReu.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const campo = (n: string) => fReu.elements.namedItem(n) as HTMLInputElement;
+  const dados = {
+    data: campo("data").value, aconteceu: campo("aconteceu").checked, visitantes: campo("visitantes").value,
+    tema: campo("tema").value, observacoes: campo("observacoes").value,
+    presentes: [...fReu.querySelectorAll<HTMLInputElement>("input[name=presente]:checked")].map((x) => x.value),
+  };
+  if (!dados.data) { msgDlg(erroCel, "Escolha a data da reunião."); return; }
+  try {
+    await api("/admin/celulas/" + celId + "/reuniao", { method: "POST", body: JSON.stringify(dados) });
+    await abrirCelula(celId);
+    msgDlg(erroCel, "Relatório de " + dm(dados.data) + " salvo" + (dados.aconteceu ? " com " + dados.presentes.length + " presentes." : "."), true);
+  } catch (x) { msgDlg(erroCel, ERROS_CEL[(x as Error).message] || "Não conseguimos salvar agora. Tente de novo."); }
+});
+$("[data-cel-reuniao-fechar]").addEventListener("click", () => { $("[data-cel-reuniao-bloco]").hidden = true; $("[data-cel-principal]").hidden = false; msgDlg(erroCel, ""); });
+fCel.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const dados: Record<string, unknown> = Object.fromEntries(new FormData(fCel).entries());
+  dados.ativa = (fCel.elements.namedItem("ativa") as HTMLInputElement).checked;
+  if (!String(dados.nome || "").trim()) { msgDlg(erroCel, ERROS_CEL["faltam-dados"]); return; }
+  try {
+    const { id } = await api("/admin/celulas", { method: "POST", body: JSON.stringify(dados) });
+    const nova = !celId;
+    await abrirCelula(id);
+    msgDlg(erroCel, nova ? "Célula criada. Agora adicione os membros." : "Célula salva.", true);
+  } catch (x) { msgDlg(erroCel, ERROS_CEL[(x as Error).message] || "Não conseguimos salvar agora. Tente de novo."); }
+});
+dlgCel.addEventListener("click", async (e) => {
+  const alvo = e.target as HTMLElement;
+  if (alvo.closest("[data-cel-fechar]")) return dlgCel.close();
+  if (alvo.closest("[data-cel-lancar]")) return abrirReuniao();
+  const ed = alvo.closest<HTMLElement>("[data-cel-editar]");
+  if (ed) return abrirReuniao(ed.dataset.celEditar);
+  const ti = alvo.closest<HTMLElement>("[data-cel-tirar]");
+  if (ti && confirm("Tirar " + ti.dataset.nome + " desta célula?")) {
+    try {
+      await api("/admin/celulas/" + celId + "/membros", { method: "POST", body: JSON.stringify({ pessoa_id: ti.dataset.celTirar, acao: "sair" }) });
+      await abrirCelula(celId);
+      msgDlg(erroCel, ti.dataset.nome + " saiu da célula.", true);
+    } catch { msgDlg(erroCel, "Não conseguimos tirar agora. Tente de novo."); }
+  }
+});
+dlgCel.addEventListener("close", () => { if (aba === "celulas") carregarCelulas(); });
+
+/* ---------- Gestão: escala de ministérios ---------- */
+type Ministerio = { id: string; nome: string; ativo: boolean };
+type Funcao = { id: string; ministerio_id: string; nome: string; vagas: number; ativo: boolean };
+type Voluntario = { id: string; ministerio_id: string; pessoa_id: string; nome: string; como_chamar: string | null; whatsapp: string | null; lider: boolean; ativo: boolean; funcoes: string[] };
+type Indisp = { id: string; pessoa_id: string; nome: string; de: string; ate: string };
+type ItemEscala = { id: string; evento_id: string; funcao_id: string; pessoa_id: string; nome: string; como_chamar: string | null; whatsapp: string | null; status: string; indisponivel: boolean };
+type Culto = { id: string; data: string; horario: string; titulo: string; observacoes: string | null };
+let escMes = "", escHoje = "", escVista = "cultos", escMin = "";
+let escMins: Ministerio[] = [], escFuncoes: Funcao[] = [], escVol: Voluntario[] = [], escIndisp: Indisp[] = [];
+let escCultos: Culto[] = [], escItens: ItemEscala[] = [];
+const MESES_ESC = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const primeiroNomeDe = (n: unknown, apelido?: unknown) => String(apelido || String(n || "").split(" ")[0]);
+function toastEsc(texto: string, alerta = false) {
+  const t = $("[data-esc-toast]");
+  t.textContent = texto; t.hidden = false; t.classList.toggle("alerta", alerta);
+  clearTimeout(Number(t.dataset.t || 0));
+  t.dataset.t = String(window.setTimeout(() => { t.hidden = true; }, alerta ? 9000 : 4000));
+}
+async function carregarEscala(soEscala = false) {
+  try {
+    const [m, e] = await Promise.all([
+      soEscala && escMins.length ? Promise.resolve(null) : api("/admin/ministerios"),
+      api("/admin/escala" + (escMes ? "?mes=" + escMes : "")),
+    ]);
+    if (m) { escMins = m.ministerios; escFuncoes = m.funcoes; escVol = m.membros; escIndisp = m.indisponivel; }
+    escMes = e.mes; escHoje = e.hoje; escCultos = e.eventos; escItens = e.itens;
+    if (!escMin && escMins.length) escMin = escVista === "equipes" ? escMins[0].id : "";
+    desenharEscala();
+  } catch {
+    $("[data-esc-lista]").innerHTML = '<div class="aviso-erro">Não conseguimos carregar a escala agora. <button class="btn btn-borda btn-sm" type="button" data-esc-recarregar>Tentar de novo</button></div>';
+  }
+}
+function desenharEscala() {
+  document.querySelectorAll("[data-esc-vista]").forEach((b) => b.setAttribute("aria-pressed", String((b as HTMLElement).dataset.escVista === escVista)));
+  $("[data-esc-cultos]").hidden = escVista !== "cultos";
+  $("[data-esc-equipes]").hidden = escVista !== "equipes";
+  const ativos = escMins.filter((m) => m.ativo);
+  if (escVista === "equipes" && !escMin && ativos.length) escMin = ativos[0].id;
+  $("[data-esc-mins]").innerHTML = (escVista === "cultos" ? '<button type="button" data-esc-min="" aria-pressed="' + (escMin === "") + '">Todos</button>' : "") +
+    ativos.map((m) => '<button type="button" data-esc-min="' + esc(m.id) + '" aria-pressed="' + (escMin === m.id) + '">' + esc(m.nome) + "</button>").join("");
+  if (escVista === "cultos") desenharCultos(); else desenharEquipes();
+}
+// Uma linha por função: quem está escalado (com confirmar, recusar, WhatsApp e tirar) e um seletor para escalar
+function linhaFuncao(cu: Culto, f: Funcao, minNome: string) {
+  const its = escItens.filter((i) => i.evento_id === cu.id && i.funcao_id === f.id);
+  const validos = its.filter((i) => i.status !== "recusado").length;
+  const falta = Math.max(0, f.vagas - validos);
+  const quando = DIA_SEMANA[new Date(cu.data + "T12:00:00Z").getUTCDay()].toLowerCase() + ", " + dm(cu.data);
+  const chips = its.map((i) => {
+    const msg = "Oi, " + primeiroNomeDe(i.nome, i.como_chamar) + "! Você está na escala do " + minNome + " (" + f.nome + ") no " + cu.titulo.toLowerCase() +
+      " de " + quando + ", às " + cu.horario + ". Pode confirmar? 🙏";
+    return '<span class="esc-p st-' + esc(i.status) + (i.indisponivel ? " indisp" : "") + '" title="' + (i.indisponivel ? "Marcou que está indisponível nessa data" : esc(i.status)) + '">' +
+      esc(primeiroNomeDe(i.nome, i.como_chamar)) + (i.indisponivel ? " ⚠️" : "") +
+      '<button type="button" data-esc-st="confirmado" data-item="' + esc(i.id) + '" aria-pressed="' + (i.status === "confirmado") + '" aria-label="Confirmado">✓</button>' +
+      '<button type="button" data-esc-st="recusado" data-item="' + esc(i.id) + '" aria-pressed="' + (i.status === "recusado") + '" aria-label="Não pode">✗</button>' +
+      (i.whatsapp ? '<a href="' + esc(linkZap(i.whatsapp, msg)) + '" target="_blank" rel="noopener" aria-label="Avisar pelo WhatsApp">💬</a>' : "") +
+      '<button type="button" data-esc-tirar="' + esc(i.id) + '" aria-label="Tirar da escala">×</button></span>';
+  }).join("");
+  // Quem pode entrar: primeiro quem faz a função, depois o resto da equipe do ministério
+  const ja = new Set(its.map((i) => i.pessoa_id));
+  const vols = escVol.filter((v) => v.ativo && v.ministerio_id === f.ministerio_id && !ja.has(v.pessoa_id));
+  const vezes = (pid: string) => new Set(escItens.filter((i) => i.pessoa_id === pid).map((i) => i.evento_id)).size;
+  const indisp = (pid: string) => escIndisp.some((x) => x.pessoa_id === pid && cu.data >= x.de && cu.data <= x.ate);
+  const opc = (v: Voluntario) => '<option value="' + esc(v.pessoa_id) + '">' + esc(v.nome) + " (" + vezes(v.pessoa_id) + "x no mês)" + (indisp(v.pessoa_id) ? " ⚠️ indisponível" : "") + "</option>";
+  const fazem = vols.filter((v) => v.funcoes.includes(f.id)), outros = vols.filter((v) => !v.funcoes.includes(f.id));
+  const sel = vols.length ? '<select data-esc-add data-ev="' + esc(cu.id) + '" data-funcao="' + esc(f.id) + '" aria-label="Escalar em ' + esc(f.nome) + '"><option value="">+ escalar</option>' +
+    (fazem.length ? '<optgroup label="Fazem ' + esc(f.nome) + '">' + fazem.map(opc).join("") + "</optgroup>" : "") +
+    (outros.length ? '<optgroup label="Outros da equipe">' + outros.map(opc).join("") + "</optgroup>" : "") + "</select>" : "";
+  return '<div class="esc-fun"><div class="nome-f">' + esc(f.nome) + "<small" + (falta ? ' class="falta"' : "") + ">" + validos + " de " + f.vagas + (falta ? " · falta " + falta : " ✓") + "</small></div>" +
+    '<div class="esc-pessoas">' + chips + sel + (!vols.length && !its.length ? '<small class="msg">Ninguém na equipe ainda (aba Equipes).</small>' : "") + "</div></div>";
+}
+function desenharCultos() {
+  const [a, m] = escMes.split("-").map(Number);
+  $("[data-esc-mes-nome]").textContent = MESES_ESC[m - 1].charAt(0).toUpperCase() + MESES_ESC[m - 1].slice(1) + " de " + a;
+  const mins = escMins.filter((x) => x.ativo && (!escMin || x.id === escMin));
+  const lista = $("[data-esc-lista]");
+  if (!escCultos.length) { lista.innerHTML = vazio("Nenhum culto neste mês. Toque em “Criar os domingos do mês” ou em “+ Culto ou evento”."); status.textContent = ""; return; }
+  let vagasAbertas = 0;
+  lista.innerHTML = escCultos.map((cu) => {
+    const dia = DIA_SEMANA[new Date(cu.data + "T12:00:00Z").getUTCDay()];
+    const blocos = mins.map((mi) => {
+      const fs = escFuncoes.filter((f) => f.ministerio_id === mi.id && f.ativo);
+      fs.forEach((f) => { if (cu.data >= escHoje) vagasAbertas += Math.max(0, f.vagas - escItens.filter((i) => i.evento_id === cu.id && i.funcao_id === f.id && i.status !== "recusado").length); });
+      return '<div class="esc-min"><h4>' + esc(mi.nome) + "</h4>" + fs.map((f) => linhaFuncao(cu, f, mi.nome)).join("") + "</div>";
+    }).join("");
+    return '<article class="esc-culto' + (cu.data < escHoje ? " passado" : "") + '"><header><b>' + esc(dia) + ", " + esc(dm(cu.data)) + " · " + esc(cu.horario) + " · " + esc(cu.titulo) + "</b>" +
+      '<span class="acoes"><button type="button" data-esc-editar="' + esc(cu.id) + '">Editar</button><button type="button" data-esc-excluir="' + esc(cu.id) + '">Excluir</button></span></header>' + blocos + "</article>";
+  }).join("");
+  status.textContent = escCultos.length + (escCultos.length === 1 ? " culto" : " cultos") + " no mês" + (vagasAbertas ? " · " + vagasAbertas + (vagasAbertas === 1 ? " vaga aberta" : " vagas abertas") + " de hoje em diante" : " · tudo preenchido de hoje em diante");
+}
+function desenharEquipes() {
+  const mi = escMins.find((m) => m.id === escMin);
+  if (!mi) return;
+  const fs = escFuncoes.filter((f) => f.ministerio_id === mi.id);
+  const vs = escVol.filter((v) => v.ministerio_id === mi.id).sort((x, y) => Number(y.ativo) - Number(x.ativo));
+  $("[data-esc-vol]").innerHTML = vs.length ? '<ul class="esc-tab">' + vs.map((v) => '<li class="' + (v.ativo ? "" : "fora") + '" data-vol="' + esc(v.pessoa_id) + '"><b>' + esc(v.nome) + "</b>" +
+    (v.ativo ? '<label><input type="checkbox" data-vol-lider' + (v.lider ? " checked" : "") + "> Líder</label>" + fs.filter((f) => f.ativo).map((f) => '<label><input type="checkbox" data-vol-funcao="' + esc(f.id) + '"' + (v.funcoes.includes(f.id) ? " checked" : "") + "> " + esc(f.nome) + "</label>").join("") : " <small>(fora da equipe)</small>") +
+    '<span class="esp"></span><button type="button" data-vol-ativo="' + (v.ativo ? "0" : "1") + '">' + (v.ativo ? "Tirar da equipe" : "Voltar para a equipe") + "</button></li>").join("") + "</ul>"
+    : '<p class="msg">Ninguém na equipe do ' + esc(mi.nome) + " ainda. Adicione abaixo.</p>";
+  $("[data-esc-funcoes]").innerHTML = '<ul class="esc-tab">' + fs.map((f) => '<li data-fun="' + esc(f.id) + '"><input type="text" data-fun-nome value="' + esc(f.nome) + '" maxlength="60" aria-label="Nome da função">' +
+    '<label>vagas <input type="number" data-fun-vagas min="1" max="20" value="' + esc(f.vagas) + '"></label><label><input type="checkbox" data-fun-ativo' + (f.ativo ? " checked" : "") + "> ativa</label>" +
+    '<button type="button" data-fun-salvar>Salvar</button></li>').join("") +
+    '<li data-fun=""><input type="text" data-fun-nome placeholder="Nova função" maxlength="60" aria-label="Nova função"><label>vagas <input type="number" data-fun-vagas min="1" max="20" value="1"></label><button type="button" data-fun-salvar>Adicionar</button></li></ul>';
+  const pids = new Set(escVol.filter((v) => v.ministerio_id === mi.id).map((v) => v.pessoa_id));
+  const ind = escIndisp.filter((x) => pids.has(x.pessoa_id));
+  $("[data-esc-indisp]").innerHTML = ind.length ? '<ul class="esc-tab">' + ind.map((x) => "<li><b>" + esc(x.nome) + "</b> " + esc(dm(x.de)) + (x.ate !== x.de ? " a " + esc(dm(x.ate)) : "") +
+    '<span class="esp"></span><button type="button" data-ind-excluir="' + esc(x.id) + '">Tirar</button></li>').join("") + "</ul>" : '<p class="msg">Ninguém da equipe marcou indisponibilidade.</p>';
+  status.textContent = vs.filter((v) => v.ativo).length + " voluntários no " + mi.nome;
+}
+const AVISOS_ESC: Record<string, string> = {
+  indisponivel: "marcou que está indisponível nessa data",
+  "outra-funcao": "já está em outra função neste culto",
+  "fora-da-funcao": "não está marcado(a) para essa função na equipe",
+  "muitas-vezes": "já serve muitas vezes neste mês",
+  "acima-das-vagas": "essa função passou do número de vagas",
+};
+$('[data-sec="escala"]').addEventListener("change", async (e) => {
+  const sel = (e.target as HTMLElement).closest<HTMLSelectElement>("[data-esc-add]");
+  if (sel && sel.value) {
+    const nome = sel.selectedOptions[0].textContent!.replace(/ \(.*$/, "");
+    sel.disabled = true;
+    try {
+      const j = await api("/admin/escala/eventos/" + sel.dataset.ev + "/itens", { method: "POST", body: JSON.stringify({ funcao_id: sel.dataset.funcao, pessoa_id: sel.value }) });
+      await carregarEscala(true);
+      const av = (j.avisos as string[]).map((k) => AVISOS_ESC[k]).filter(Boolean);
+      toastEsc(av.length ? "Escalado(a), mas atenção: " + nome + " " + av.join("; ") + "." : nome + " escalado(a).", av.length > 0);
+    } catch (x) {
+      sel.disabled = false; sel.value = "";
+      toastEsc((x as Error).message === "ja-escalado" ? "Essa pessoa já está nessa função." : (x as Error).message === "nao-e-voluntario" ? "Essa pessoa não está na equipe desse ministério." : "Não conseguimos escalar agora. Tente de novo.", true);
+    }
+    return;
+  }
+  const li = (e.target as HTMLElement).closest<HTMLElement>("[data-vol]");
+  if (li && ((e.target as HTMLElement).matches("[data-vol-funcao],[data-vol-lider]"))) {
+    const funcoes = [...li.querySelectorAll<HTMLInputElement>("[data-vol-funcao]:checked")].map((x) => x.dataset.volFuncao);
+    const lider = li.querySelector<HTMLInputElement>("[data-vol-lider]")?.checked === true;
+    try {
+      await api("/admin/ministerios/" + escMin + "/membros", { method: "POST", body: JSON.stringify({ pessoa_id: li.dataset.vol, funcoes, lider }) });
+      const v = escVol.find((x) => x.ministerio_id === escMin && x.pessoa_id === li.dataset.vol);
+      if (v) { v.funcoes = funcoes as string[]; v.lider = lider; }
+      toastEsc("Salvo.");
+    } catch { toastEsc("Não conseguimos salvar agora. Tente de novo.", true); carregarEscala(); }
+  }
+});
+$('[data-sec="escala"]').addEventListener("click", async (e) => {
+  const alvo = e.target as HTMLElement;
+  if (alvo.closest("[data-esc-recarregar]")) return void carregarEscala();
+  const vista = alvo.closest<HTMLElement>("[data-esc-vista]");
+  if (vista) { escVista = vista.dataset.escVista!; escMin = escVista === "equipes" ? (escMins.find((m) => m.ativo)?.id || "") : ""; return desenharEscala(); }
+  const mn = alvo.closest<HTMLElement>("[data-esc-min]");
+  if (mn) { escMin = mn.dataset.escMin!; return desenharEscala(); }
+  const mes = alvo.closest<HTMLElement>("[data-esc-mes]");
+  if (mes) {
+    const [a, m] = escMes.split("-").map(Number);
+    const d = new Date(Date.UTC(a, m - 1 + Number(mes.dataset.escMes), 1));
+    escMes = d.toISOString().slice(0, 7);
+    return void carregarEscala(true);
+  }
+  if (alvo.closest("[data-esc-domingos]")) {
+    try {
+      const j = await api("/admin/escala/domingos", { method: "POST", body: JSON.stringify({ mes: escMes }) });
+      await carregarEscala(true);
+      toastEsc(j.criados ? j.criados + (j.criados === 1 ? " domingo criado." : " domingos criados.") : "Os domingos deste mês já estavam criados.");
+    } catch { toastEsc("Não conseguimos criar agora. Tente de novo.", true); }
+    return;
+  }
+  const fEsc = $<HTMLFormElement>("[data-esc-form]");
+  if (alvo.closest("[data-esc-novo]")) {
+    fEsc.reset(); (fEsc.elements.namedItem("id") as HTMLInputElement).value = "";
+    (fEsc.elements.namedItem("data") as HTMLInputElement).value = escMes + "-01" < escHoje && escHoje.startsWith(escMes) ? escHoje : escMes + "-01";
+    fEsc.hidden = false; (fEsc.elements.namedItem("data") as HTMLInputElement).focus();
+    return;
+  }
+  if (alvo.closest("[data-esc-form-fechar]")) { fEsc.hidden = true; return; }
+  const ed = alvo.closest<HTMLElement>("[data-esc-editar]");
+  if (ed) {
+    const cu = escCultos.find((x) => x.id === ed.dataset.escEditar)!;
+    const campo = (n: string) => fEsc.elements.namedItem(n) as HTMLInputElement;
+    campo("id").value = cu.id; campo("data").value = cu.data; campo("horario").value = cu.horario; campo("titulo").value = cu.titulo;
+    fEsc.hidden = false; fEsc.scrollIntoView({ block: "center" });
+    return;
+  }
+  const ex = alvo.closest<HTMLElement>("[data-esc-excluir]");
+  if (ex) {
+    const n = escItens.filter((i) => i.evento_id === ex.dataset.escExcluir).length;
+    if (!confirm("Excluir este culto da escala?" + (n ? " As " + n + " pessoas escaladas nele saem também." : ""))) return;
+    try { await api("/admin/escala/eventos/" + ex.dataset.escExcluir + "/excluir", { method: "POST" }); await carregarEscala(true); toastEsc("Culto excluído da escala."); }
+    catch { toastEsc("Não conseguimos excluir agora.", true); }
+    return;
+  }
+  const st = alvo.closest<HTMLButtonElement>("[data-esc-st]");
+  if (st) {
+    const atual = escItens.find((i) => i.id === st.dataset.item);
+    const novo = atual?.status === st.dataset.escSt ? "pendente" : st.dataset.escSt;
+    try { await api("/admin/escala/itens/" + st.dataset.item, { method: "POST", body: JSON.stringify({ status: novo }) }); if (atual) atual.status = novo!; desenharCultos(); }
+    catch { toastEsc("Não conseguimos salvar agora.", true); }
+    return;
+  }
+  const ti = alvo.closest<HTMLElement>("[data-esc-tirar]");
+  if (ti) {
+    try { await api("/admin/escala/itens/" + ti.dataset.escTirar, { method: "POST", body: JSON.stringify({ remover: true }) }); await carregarEscala(true); }
+    catch { toastEsc("Não conseguimos tirar agora.", true); }
+    return;
+  }
+  const va = alvo.closest<HTMLElement>("[data-vol-ativo]");
+  if (va) {
+    const li = va.closest<HTMLElement>("[data-vol]")!;
+    const v = escVol.find((x) => x.ministerio_id === escMin && x.pessoa_id === li.dataset.vol)!;
+    if (va.dataset.volAtivo === "0" && !confirm("Tirar " + v.nome + " da equipe? As escalas já feitas continuam; só não aparece mais para escalar.")) return;
+    try { await api("/admin/ministerios/" + escMin + "/membros", { method: "POST", body: JSON.stringify({ pessoa_id: v.pessoa_id, funcoes: v.funcoes, lider: v.lider, ativo: va.dataset.volAtivo === "1" }) }); await carregarEscala(); }
+    catch { toastEsc("Não conseguimos salvar agora.", true); }
+    return;
+  }
+  const fs = alvo.closest<HTMLElement>("[data-fun-salvar]");
+  if (fs) {
+    const li = fs.closest<HTMLElement>("[data-fun]")!;
+    const nome = li.querySelector<HTMLInputElement>("[data-fun-nome]")!.value.trim();
+    if (nome.length < 2) { toastEsc("Escreva o nome da função.", true); return; }
+    const ativo = li.querySelector<HTMLInputElement>("[data-fun-ativo]");
+    try {
+      await api("/admin/ministerios/" + escMin + "/funcoes", { method: "POST", body: JSON.stringify({ id: li.dataset.fun || undefined, nome, vagas: li.querySelector<HTMLInputElement>("[data-fun-vagas]")!.value, ativo: ativo ? ativo.checked : true }) });
+      await carregarEscala(); toastEsc(li.dataset.fun ? "Função salva." : "Função criada.");
+    } catch (x) { toastEsc((x as Error).message === "funcao-repetida" ? "Já existe uma função com esse nome." : "Não conseguimos salvar agora.", true); }
+    return;
+  }
+  const ie = alvo.closest<HTMLElement>("[data-ind-excluir]");
+  if (ie) {
+    try { await api("/admin/escala/indisponivel/" + ie.dataset.indExcluir + "/excluir", { method: "POST" }); await carregarEscala(); }
+    catch { toastEsc("Não conseguimos tirar agora.", true); }
+  }
+});
+$<HTMLFormElement>("[data-esc-form]").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target as HTMLFormElement;
+  const dados = Object.fromEntries(new FormData(f).entries()) as Record<string, string>;
+  if (!dados.data) { toastEsc("Escolha a data.", true); return; }
+  try {
+    await api("/admin/escala/eventos", { method: "POST", body: JSON.stringify({ ...dados, id: dados.id || undefined }) });
+    f.hidden = true;
+    escMes = dados.data.slice(0, 7);
+    await carregarEscala(true);
+    toastEsc(dados.id ? "Culto atualizado." : "Culto criado.");
+  } catch (x) { toastEsc((x as Error).message === "culto-repetido" ? "Já existe um culto nesse dia e horário." : "Não conseguimos salvar agora.", true); }
+});
+picker($("[data-esc-add-vol]"), async (p) => {
+  if (escVol.some((v) => v.ministerio_id === escMin && v.pessoa_id === p.id && v.ativo)) { toastEsc(p.nome + " já está na equipe."); return; }
+  try {
+    await api("/admin/ministerios/" + escMin + "/membros", { method: "POST", body: JSON.stringify({ pessoa_id: p.id, funcoes: [] }) });
+    await carregarEscala();
+    toastEsc(p.nome + " entrou na equipe. Marque as funções que faz.");
+  } catch { toastEsc("Não conseguimos adicionar agora.", true); }
+});
+const indPessoa = $("[data-esc-ind-pessoa]");
+picker(indPessoa, () => {});
+$<HTMLFormElement>("[data-esc-ind-form]").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target as HTMLFormElement;
+  const dados = Object.fromEntries(new FormData(f).entries()) as Record<string, string>;
+  if (!dados.pessoa_id) { toastEsc("Escolha a pessoa pela busca.", true); return; }
+  if (!dados.de) { toastEsc("Escolha a data.", true); return; }
+  try {
+    await api("/admin/escala/indisponivel", { method: "POST", body: JSON.stringify(dados) });
+    f.reset(); definirEscolha(indPessoa, "", "");
+    await carregarEscala();
+    toastEsc("Indisponibilidade marcada.");
+  } catch (x) { toastEsc((x as Error).message === "datas-invertidas" ? "A data final vem antes da inicial." : "Não conseguimos salvar agora.", true); }
 });
 
 /* ---------- avisos do site (faixa na página inicial) ---------- */
