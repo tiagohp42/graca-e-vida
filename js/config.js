@@ -85,7 +85,7 @@ window.CGV_CONFIG = {
      Lista vazia [] = a seção fica escondida.
      ------------------------------------------------------------------- */
   LIDERANCA: [
-    { nome: "Nelson Davi de Souza", funcao: "Presidente", foto: "", frase: "" },
+    { nome: "Nelson Davi de Souza", funcao: "Presidente", foto: "img/lideranca/nelson.jpg", frase: "" },
     // { nome: "Nome do pastor", funcao: "Pastor", foto: "img/lideranca/pastor.jpg", frase: "Seja bem-vindo à nossa casa." },
   ],
 
