@@ -292,6 +292,21 @@
     }
     celulas();
     lideranca();
+    comoChegar();
+  }
+
+  // Como chegar: troca a foto aérea pelo mapa do Google (que só carrega quando a pessoa pede) e volta
+  function comoChegar() {
+    var box = $("[data-mapa]");
+    if (!box) return;
+    var botao = $("[data-ver-mapa]", box), frame = $("iframe", box), foto = $(".mapa-foto", box), reserva = $(".mapa-reserva", box);
+    botao.addEventListener("click", function () {
+      var mapa = botao.getAttribute("aria-pressed") !== "true";
+      if (mapa && !frame.src) { frame.src = frame.getAttribute("data-src"); reserva.hidden = false; }
+      frame.hidden = !mapa; foto.hidden = mapa;
+      botao.setAttribute("aria-pressed", String(mapa));
+      $("span", botao).textContent = mapa ? "Ver a foto" : "Ver no mapa";
+    });
   }
 
   // Células: lista do config.js (CELULAS). Vazia = ficam os 3 cartões de apresentação.
