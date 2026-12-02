@@ -182,6 +182,18 @@ window.CGV_CONFIG = {
   // Pasta das lições de célula no Google Drive.
   PASTA_LICOES: "https://drive.google.com/drive/folders/1ofXFlIZYoNSRi8tky22x3-08ZdLuSXdG",
 
+  // Lições de célula do mês, guardadas no próprio site (pasta downloads/licoes/AAAA-MM).
+  // semana: a segunda-feira da semana em que a lição vale (AAAA-MM-DD).
+  // Na página Materiais das células, a lição da semana de hoje aparece em destaque e o mês fica listado.
+  // Semana sem lição aqui = a página mostra a mais recente da pasta do Google Drive, como antes.
+  LICOES_DO_MES: [
+    { semana: "2026-11-30", titulo: "Estudo 319 · Memória de Gratidão", arquivo: "downloads/licoes/2026-12/estudo-319-memoria-de-gratidao.pdf" },
+    { semana: "2026-12-07", titulo: "Estudo 320 · Não se esqueça!", arquivo: "downloads/licoes/2026-12/estudo-320-nao-se-esqueca.pdf" },
+    { semana: "2026-12-14", titulo: "Estudo 321 · Permanecer e Agradecer", arquivo: "downloads/licoes/2026-12/estudo-321-permanecer-e-agradecer.pdf" },
+    { semana: "2026-12-21", titulo: "Estudo 322 · Gratidão e Esperança!", arquivo: "downloads/licoes/2026-12/estudo-322-gratidao-e-esperanca.pdf" },
+    { semana: "2026-12-28", titulo: "Estudo 323 · Lembre-se do seu Senhor", arquivo: "downloads/licoes/2026-12/estudo-323-lembre-se-do-seu-senhor.pdf" },
+  ],
+
   // Horário do culto ao vivo (0 = domingo). O player aparece 15 min antes do início.
   AO_VIVO: { diaDaSemana: 0, inicio: "19:00", fim: "21:30" }
 };

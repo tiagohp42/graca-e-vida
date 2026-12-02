@@ -837,10 +837,47 @@
     }
     var ICPDF = '<span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#865F18" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg></span>';
     var ICDL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
-    if (!temDrive) { semLicoes("A lição da semana aparece aqui", "Assim que a lição for colocada na pasta de lições da igreja, ela aparece nesta página para baixar."); return; }
+    // Lições do mês guardadas no site (config.js): a da semana de hoje vai para o destaque
+    var iso = function (d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); };
+    var doMes = (C.LICOES_DO_MES || []).filter(function (l) { return l && l.semana && l.arquivo; })
+      .map(function (l) { var p = l.semana.split("-"), ini = new Date(+p[0], +p[1] - 1, +p[2]), fim = new Date(ini); fim.setDate(fim.getDate() + 5);
+        return { semana: l.semana, ini: ini, fim: fim, titulo: l.titulo || "Lição de célula", baixar: ROOT + String(l.arquivo).replace(/^\//, ""), ver: location.origin + "/" + String(l.arquivo).replace(/^\//, "") }; })
+      .sort(function (a, b) { return a.semana < b.semana ? -1 : 1; });
+    var daSemana = doMes.filter(function (l) { return l.semana === iso(seg); })[0];
+    if (doMes.length) {
+      var MESES_L = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+      var ref = daSemana || doMes[0], mesRef = new Date(ref.ini); mesRef.setDate(mesRef.getDate() + 3);
+      $("[data-mes-titulo]").textContent = "Lições de " + MESES_L[mesRef.getMonth()];
+      $("[data-mes-lista]").innerHTML = doMes.map(function (l) {
+        var agora = l === daSemana;
+        return '<li>' + ICPDF + '<span class="nm"><span style="font-weight:700">' + esc(l.titulo) + (agora ? ' <span class="small" style="color:#865F18;font-weight:700">· esta semana</span>' : "") + '</span>' +
+          '<span class="small" style="font-variant-numeric:tabular-nums">Semana de ' + dm(l.ini) + " a " + dm(l.fim) + '</span></span>' +
+          '<a class="btn btn-borda btn-sm" href="' + esc(l.baixar) + '" rel="noopener" download>' + ICDL + ' Baixar</a></li>';
+      }).join("");
+      $("[data-mes-box]").hidden = false;
+    }
+    function mostrarDaSemana(a) {
+      $("[data-l-titulo]").textContent = a.titulo;
+      $("[data-l-data]").textContent = "Semana de " + dm(a.ini) + " a " + dm(a.fim);
+      $("[data-l-resumo]").textContent = "Baixe o PDF, leia com antecedência e compartilhe com sua célula.";
+      $("[data-l-baixar]").href = a.baixar;
+      $("[data-l-whats]").href = linkWhats(a);
+      $("[data-l-botoes]").hidden = false;
+    }
+    if (daSemana) mostrarDaSemana(daSemana);
+    if (!temDrive) {
+      if (!daSemana) semLicoes("A lição da semana aparece aqui", "Assim que a lição for colocada na pasta de lições da igreja, ela aparece nesta página para baixar.");
+      else ant.innerHTML = '<li><span class="nm"><span class="small">As lições anteriores ficam na pasta do Google Drive.</span></span><a class="btn btn-borda btn-sm" href="' + esc(pasta) + '" rel="noopener">Abrir a pasta</a></li>';
+      return;
+    }
     apiGet("licoes").then(function (j) {
       var L = j.licoes || [];
-      if (!L.length) { semLicoes("A lição desta semana ainda não foi publicada", "Assim que a lição for colocada na pasta de lições da igreja, ela aparece aqui para baixar."); }
+      if (daSemana) {
+        ant.innerHTML = L.length ? L.slice(0, 8).map(function (l) {
+          return '<li>' + ICPDF + '<span class="nm"><span style="font-weight:700">' + esc(l.titulo) + '</span><span class="small" style="font-variant-numeric:tabular-nums">' + esc(l.data) + '</span></span>' +
+            '<a class="btn btn-borda btn-sm" href="' + esc(l.baixar) + '" rel="noopener">' + ICDL + ' Baixar</a></li>';
+        }).join("") : '<li><span class="nm"><span class="small">Ainda não há lições anteriores na pasta.</span></span></li>';
+      } else if (!L.length) { semLicoes("A lição desta semana ainda não foi publicada", "Assim que a lição for colocada na pasta de lições da igreja, ela aparece aqui para baixar."); }
       else {
         var a = L[0];
         $("[data-l-titulo]").textContent = a.titulo;
@@ -858,7 +895,8 @@
       var M = j.material || [];
       if (M.length) mat.innerHTML = M.map(function (m) { return '<a href="' + esc(m.baixar) + '" rel="noopener">' + esc(m.titulo) + ICDL.replace('stroke="currentColor"', 'stroke="#865F18"') + '</a>'; }).join("");
     }, function () {
-      semLicoes("Não conseguimos carregar as lições agora", "Tente de novo em instantes, ou abra direto a pasta de lições no Google Drive.");
+      if (daSemana) ant.innerHTML = '<li><span class="nm"><span class="small">Não conseguimos carregar as lições anteriores agora.</span></span><a class="btn btn-borda btn-sm" href="' + esc(pasta) + '" rel="noopener">Abrir a pasta</a></li>';
+      else semLicoes("Não conseguimos carregar as lições agora", "Tente de novo em instantes, ou abra direto a pasta de lições no Google Drive.");
     });
   }
 
