@@ -133,9 +133,9 @@ e libere o domínio novo no login e no mural ao vivo:
 
 Endereço: **/equipe/criativos/** (aba **Criativos** no painel, com o mesmo login). Aparece para quem cuida de eventos: Super Admin, Admin, Editor e Mídia.
 
-- Modelos: culto de domingo, sexta de oração, evento, Santa Ceia, versículo do dia, aniversariantes do mês e aniversário de uma pessoa.
+- Modelos: culto de domingo, sexta de oração, evento, Santa Ceia, versículo do dia, devocional (cartão colorido: dourado, preto, creme, azul ou vinho), aniversariantes do mês e aniversário de uma pessoa.
 - Formatos: feed 1080×1350, story 1080×1920 e telão 1920×1080 ("Baixar os 3" baixa todos).
-- **Versículo do dia** puxa o versículo, a referência e o título do Graça Diária do dia escolhido (inclusive os já agendados).
+- **Versículo do dia** e **Devocional** puxam o versículo, a referência e o título do Graça Diária do dia escolhido (inclusive os já agendados).
 - **Aniversariantes do mês** puxa do cadastro de pessoas só o nome curto e o dia (nada de telefone ou idade). Dá para corrigir a lista à mão.
 - Tudo é desenhado no navegador: as fotos não são enviadas para a internet.
 - Para as duas buscas no banco funcionarem é preciso publicar a API (`npm run deploy`). Sem isso, o versículo só aparece para dias já publicados e a lista de aniversariantes precisa ser digitada.

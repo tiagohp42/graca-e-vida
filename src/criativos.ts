@@ -5,7 +5,7 @@
 
 type Api = (caminho: string, init?: RequestInit) => Promise<Record<string, unknown>>;
 type Formato = "feed" | "story" | "telao";
-type Tipo = "culto" | "versiculo" | "aniv-mes" | "aniv-pessoa";
+type Tipo = "culto" | "versiculo" | "devocional" | "aniv-mes" | "aniv-pessoa";
 type Caixa = { x: number; y: number; w: number; h: number };
 type Ctx = CanvasRenderingContext2D;
 
@@ -16,7 +16,9 @@ type Estado = {
   titulo: string; topo: string; data: string; horarios: string; palavra: string; preletor: string;
   foto: string | null; fotoZoom: string; fotoX: string; fotoY: string; escurecer: string; pessoaZoom: string; pessoaX: string;
   // versículo do dia
-  vDia: string; vTopo: string; vTexto: string; vRef: string; vTitulo: string;
+  vDia: string; vTopo: string; vTexto: string; vRef: string; vTitulo: string; vTema: string;
+  // devocional (cartão)
+  dTitulo: string; cartao: string; arroba: string;
   // aniversariantes
   aMes: string; aLista: string; aNome: string; aDia: string; aTitulo: string; aTopo: string;
 };
@@ -53,6 +55,7 @@ const MODELOS: Record<string, Modelo> = {
   evento: { nome: "Evento", tipo: "culto", campos: () => ({ titulo: "EVENTO", topo: "VOCÊ É NOSSO CONVIDADO", data: proximoDia(6), horarios: "19h30", palavra: "Venha", preletor: "", tema: "claro", forma: "recorte", foto: "hero" }) },
   ceia: { nome: "Santa Ceia", tipo: "culto", campos: () => ({ titulo: "CEIA", topo: "FAZEI ISTO EM MEMÓRIA DE MIM", data: proximoDia(0), horarios: "19h", palavra: "Comunhão", preletor: "", tema: "escuro", forma: "cantos", foto: "mensagens" }) },
   versiculo: { nome: "Versículo do dia", tipo: "versiculo", campos: () => ({ vDia: hojeISO(), tema: "escuro" }) },
+  devocional: { nome: "Devocional (cartão)", tipo: "devocional", campos: () => ({ vDia: hojeISO(), dTitulo: "Devo/cional" }) },
   anivMes: { nome: "Aniversariantes do mês", tipo: "aniv-mes", campos: () => ({ aMes: hojeISO().slice(0, 7), aTitulo: "Parabéns", tema: "claro" }) },
   anivPessoa: { nome: "Aniversário (pessoa)", tipo: "aniv-pessoa", campos: () => ({ aTitulo: "PARABÉNS", aTopo: "FELIZ ANIVERSÁRIO", aDia: dataCurta(hojeISO()), tema: "claro", forma: "arco", foto: null, fotoY: "30" }) },
 };
@@ -62,7 +65,8 @@ const BASE: Estado = {
   slogan: "UM LUGAR PARA *TODOS*", endereco: "RUA INDEPENDÊNCIA, 259", cidade: "TELÊMACO BORBA/PR",
   titulo: "DMNG", topo: "DOMINGO NA GRAÇA E VIDA", data: "", horarios: "19h", palavra: "Domingo", preletor: "",
   foto: "louvor", fotoZoom: "1", fotoX: "50", fotoY: "40", escurecer: "15", pessoaZoom: "1", pessoaX: "55",
-  vDia: "", vTopo: "GRAÇA DIÁRIA", vTexto: "", vRef: "", vTitulo: "",
+  vDia: "", vTopo: "GRAÇA DIÁRIA", vTexto: "", vRef: "", vTitulo: "", vTema: "",
+  dTitulo: "Devo/cional", cartao: "ouro", arroba: "",
   aMes: "", aLista: "", aNome: "", aDia: "", aTitulo: "Parabéns", aTopo: "FELIZ ANIVERSÁRIO",
 };
 
@@ -248,7 +252,7 @@ export function iniciarCriativos(sec: HTMLElement, api: Api, apiPublica: string)
         </div>
       </div>
 
-      <div data-so="versiculo">
+      <div data-so="versiculo devocional">
         <h3>Versículo do dia</h3>
         <div class="cri-dupla">
           <label class="campo"><span>Dia do Graça Diária</span><input type="date" name="vDia"></label>
@@ -260,7 +264,15 @@ export function iniciarCriativos(sec: HTMLElement, api: Api, apiPublica: string)
           <label class="campo"><span>Referência</span><input name="vRef" maxlength="40"></label>
           <label class="campo"><span>Título do devocional</span><input name="vTitulo" maxlength="60"><small>Aparece em cursiva. Vazio = sem</small></label>
         </div>
-        <label class="campo"><span>Barra do topo</span><input name="vTopo" maxlength="60"><small>O dia é colocado sozinho depois do texto</small></label>
+        <label class="campo" data-so="versiculo"><span>Barra do topo</span><input name="vTopo" maxlength="60"><small>O dia é colocado sozinho depois do texto</small></label>
+        <div class="cri-dupla" data-so="devocional">
+          <label class="campo"><span>Tema (1ª linha)</span><input name="vTema" maxlength="40"><small>Vazio = GRAÇA DIÁRIA</small></label>
+          <label class="campo"><span>Título grande</span><input name="dTitulo" maxlength="24"><small>Use / para quebrar a linha: Devo/cional</small></label>
+        </div>
+        <label class="campo" data-so="devocional"><span>Texto na lateral</span><input name="arroba" maxlength="40"><small>Ex.: o @ do Instagram. Vazio = sem</small></label>
+        <div class="campo" data-so="devocional"><span>Cor do cartão</span><div class="cri-op" data-grupo="cartao">
+          <button type="button" data-v="ouro">Dourado</button><button type="button" data-v="preto">Preto</button><button type="button" data-v="creme">Creme</button><button type="button" data-v="azul">Azul</button><button type="button" data-v="vinho">Vinho</button>
+        </div></div>
       </div>
 
       <div data-so="aniv-mes">
@@ -306,14 +318,16 @@ export function iniciarCriativos(sec: HTMLElement, api: Api, apiPublica: string)
       </div>
 
       <h3>Estilo</h3>
-      <div class="cri-op" data-grupo="tema"><button type="button" data-v="claro">Creme</button><button type="button" data-v="escuro">Preto e dourado</button></div>
+      <div class="cri-op" data-grupo="tema" data-so="culto versiculo aniv-mes aniv-pessoa"><button type="button" data-v="claro">Creme</button><button type="button" data-v="escuro">Preto e dourado</button></div>
       <div class="cri-op" data-grupo="forma" data-so="culto aniv-pessoa"><button type="button" data-v="curva">Curva</button><button type="button" data-v="arco">Arco</button><button type="button" data-v="recorte">Recorte</button><button type="button" data-v="cantos">Cantos</button></div>
       <label class="cri-check"><input type="checkbox" name="granulado"> Textura de papel</label>
-      <h3>Rodapé</h3>
-      <label class="campo"><span>Frase</span><input name="slogan" maxlength="40"><small>*Asteriscos* = negrito</small></label>
-      <div class="cri-dupla">
-        <label class="campo"><span>Endereço</span><input name="endereco" maxlength="40"></label>
-        <label class="campo"><span>Cidade</span><input name="cidade" maxlength="30"></label>
+      <div data-so="culto versiculo aniv-mes aniv-pessoa">
+        <h3>Rodapé</h3>
+        <label class="campo"><span>Frase</span><input name="slogan" maxlength="40"><small>*Asteriscos* = negrito</small></label>
+        <div class="cri-dupla">
+          <label class="campo"><span>Endereço</span><input name="endereco" maxlength="40"></label>
+          <label class="campo"><span>Cidade</span><input name="cidade" maxlength="30"></label>
+        </div>
       </div>
     </form>
 
@@ -463,6 +477,126 @@ export function iniciarCriativos(sec: HTMLElement, api: Api, apiPublica: string)
     rodape(ctx, T, W, ft, fh, m, !story);
   }
 
+  // Devocional em cartão: fundo escuro, cartão colorido com luzes, título gigante "com movimento",
+  // data empilhada no canto, texto na lateral, tema + título e o versículo justificado em caixa alta
+  const CARTOES: Record<string, { de: string; ate: string; tinta: string; logo: "claro" | "escuro"; luz: string }> = {
+    ouro: { de: "#EBD58E", ate: "#A9832F", tinta: "#17120D", logo: "escuro", luz: "255,250,230" },
+    preto: { de: "#2A2219", ate: "#0B0907", tinta: "#F5EFE6", logo: "claro", luz: "225,198,106" },
+    creme: { de: "#F6F0E4", ate: "#DCCDB1", tinta: "#17120D", logo: "escuro", luz: "255,255,255" },
+    azul: { de: "#3463D6", ate: "#1B3C93", tinta: "#F7F3EA", logo: "claro", luz: "255,255,255" },
+    vinho: { de: "#7A2433", ate: "#3E0F18", tinta: "#F7F3EA", logo: "claro", luz: "255,220,200" },
+  };
+  function layoutDevocional(ctx: Ctx, fmt: Formato) {
+    const { w: W, h: H } = FORMATOS[fmt], C = CARTOES[st.cartao] || CARTOES.ouro;
+    const telao = fmt === "telao", story = fmt === "story";
+    ctx.fillStyle = "#0B0907"; ctx.fillRect(0, 0, W, H);
+    // story: o cartão respeita as margens dos botões do Instagram
+    const cx = telao ? 60 : 50, cy = story ? 120 : telao ? 50 : 50;
+    const card: Caixa = { x: cx, y: cy, w: W - cx * 2, h: H - cy - (story ? 120 : 50) };
+    ctx.save(); ctx.beginPath(); ctx.roundRect(card.x, card.y, card.w, card.h, 14); ctx.clip();
+    const g = ctx.createLinearGradient(card.x, card.y, card.x + card.w * 0.4, card.y + card.h);
+    g.addColorStop(0, C.de); g.addColorStop(1, C.ate);
+    ctx.fillStyle = g; ctx.fillRect(card.x, card.y, card.w, card.h);
+    // luzes desfocadas (arcos)
+    ctx.filter = "blur(" + Math.round(card.w * 0.05) + "px)";
+    ctx.lineWidth = card.w * 0.09; ctx.lineCap = "round";
+    ctx.strokeStyle = "rgba(" + C.luz + ",.45)";
+    ctx.beginPath(); ctx.arc(card.x + card.w * 0.05, card.y - card.h * 0.05, card.w * 0.55, 0.15 * Math.PI, 0.6 * Math.PI); ctx.stroke();
+    ctx.strokeStyle = "rgba(" + C.luz + ",.35)";
+    ctx.beginPath(); ctx.arc(card.x + card.w * 1.1, card.y + card.h * 0.45, card.w * 0.32, 0.75 * Math.PI, 1.35 * Math.PI); ctx.stroke();
+    ctx.filter = "none";
+    ctx.restore();
+
+    const pad = telao ? 70 : 60, ix = card.x + pad, iw = card.w - pad * 2;
+    const tinta = C.tinta;
+
+    // data empilhada: 22 / 04
+    const [, mm, dd] = (st.vDia || hojeISO()).split("-");
+    const td = telao ? 50 : 54;
+    ctx.font = "500 " + td + "px Montserrat"; espac(ctx, 0); ctx.fillStyle = tinta; ctx.textAlign = "right"; ctx.textBaseline = "top";
+    const dx = card.x + card.w - pad * 0.7, dy = card.y + pad * 0.5;
+    ctx.fillText(dd, dx, dy); ctx.fillText("/", dx - td * 0.45, dy + td * 0.95); ctx.fillText(mm, dx, dy + td * 1.9);
+
+    // texto na lateral (girado)
+    if (st.arroba.trim()) {
+      ctx.save(); ctx.translate(card.x + pad * 0.45, card.y + pad * 0.5); ctx.rotate(-Math.PI / 2);
+      ctx.font = "600 20px Montserrat"; espac(ctx, 1.5); ctx.fillStyle = tinta; ctx.globalAlpha = 0.8;
+      ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText(st.arroba.trim().toUpperCase(), 0, 0);
+      ctx.restore(); espac(ctx, 0);
+    }
+
+    // logo embaixo, no centro
+    const lg = C.logo === "escuro" ? img.logoEscuro : img.logoClaro;
+    const lh = telao ? 120 : story ? 150 : 120, lyBase = card.y + card.h - pad * 0.6;
+    // no telão o logo fica embaixo da coluna do texto
+    const lmeio = telao ? ix + iw * 0.56 + iw * 0.22 : card.x + card.w / 2;
+    if (lg) { const lw = lg.width * lh / lg.height; ctx.drawImage(lg, lmeio - lw / 2, lyBase - lh, lw, lh); }
+
+    // título gigante em duas linhas, com rastro desfocado
+    const partes = (st.dTitulo.trim() || "Devo/cional").split("/").map((s) => s.trim()).filter(Boolean).slice(0, 3);
+    const colTit = telao ? iw * 0.5 : iw;
+    let tt = telao ? 300 : story ? 330 : 270;
+    for (; tt > 40; tt -= 4) {
+      ctx.font = "600 " + tt + "px Montserrat"; espac(ctx, -0.07 * tt);
+      if (partes.every((p) => ctx.measureText(p).width <= colTit)) break;
+    }
+    const titLh = tt * 0.86, titH = partes.length * titLh;
+    const topoTit = telao ? card.y + (card.h - titH) / 2 - tt * 0.1 : card.y + (story ? card.h * 0.17 : card.h * 0.11);
+    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; ctx.fillStyle = tinta;
+    partes.forEach((p, i) => {
+      const y = topoTit + tt * 0.74 + i * titLh;
+      ctx.font = "600 " + tt + "px Montserrat"; espac(ctx, -0.07 * tt);
+      ctx.save(); ctx.filter = "blur(" + Math.round(tt * 0.05) + "px)"; ctx.globalAlpha = 0.4; ctx.fillText(p, ix + tt * 0.17 * (i % 2 ? -1 : 1), y); ctx.restore();
+      ctx.save(); ctx.filter = "blur(" + Math.round(tt * 0.025) + "px)"; ctx.globalAlpha = 0.5; ctx.fillText(p, ix + tt * 0.035 * (i % 2 ? 1 : -1), y); ctx.restore();
+      ctx.fillText(p, ix, y);
+    });
+    espac(ctx, 0);
+
+    // bloco de texto: tema, título do devocional e versículo
+    const bx = telao ? ix + iw * 0.56 : ix, bw = telao ? iw * 0.44 : iw;
+    const by = telao ? card.y + pad * 2.2 : topoTit + titH + (story ? 90 : 50);
+    const bFim = lyBase - lh - (story ? 70 : 40);
+    const l1 = (st.vTema.trim() || "Graça Diária").toUpperCase(), l2 = st.vTitulo.trim().toUpperCase();
+    let ts = telao ? 48 : 52;
+    ctx.font = "800 " + ts + "px Montserrat";
+    while ((ctx.measureText(l1).width > bw || (l2 && (ctx.font = "italic 800 " + ts + "px Montserrat", ctx.measureText(l2).width > bw))) && ts > 20) { ts -= 2; ctx.font = "800 " + ts + "px Montserrat"; }
+    ctx.textBaseline = "alphabetic"; ctx.textAlign = "left"; ctx.fillStyle = tinta;
+    ctx.font = "800 " + ts + "px Montserrat"; ctx.fillText(l1, bx, by + ts * 0.8);
+    let y = by + ts * 0.8;
+    if (l2) { ctx.font = "italic 800 " + ts + "px Montserrat"; y += ts * 1.05; ctx.fillText(l2, bx, y); }
+    y += ts * 0.9;
+
+    const pals: { s: string; b: boolean }[] = [
+      ...("“" + (st.vTexto.trim() || "Escolha o dia e toque em Puxar do Graça Diária.") + "”").toUpperCase().split(/\s+/).filter(Boolean).map((s) => ({ s, b: false })),
+      ...(st.vRef.trim() ? ("(" + st.vRef.trim() + ")").toUpperCase().split(/\s+/).map((s) => ({ s, b: true })) : []),
+    ];
+    const disp = bFim - y;
+    let tv = telao ? 40 : story ? 50 : 42, linhas: { s: string; b: boolean; w: number }[][] = [];
+    const fonteV = (b: boolean, t: number) => { ctx.font = "italic " + (b ? "800 " : "500 ") + t + "px Montserrat"; };
+    for (; tv > 14; tv -= 1) {
+      linhas = []; let atual: { s: string; b: boolean; w: number }[] = [], larg = 0;
+      fonteV(false, tv); const esp = ctx.measureText(" ").width;
+      for (const p of pals) {
+        fonteV(p.b, tv); const w = ctx.measureText(p.s).width;
+        if (atual.length && larg + esp + w > bw) { linhas.push(atual); atual = []; larg = 0; }
+        larg += (atual.length ? esp : 0) + w; atual.push({ ...p, w });
+      }
+      if (atual.length) linhas.push(atual);
+      if (linhas.length * tv * 1.22 <= disp) break;
+    }
+    fonteV(false, tv); const esp = ctx.measureText(" ").width;
+    y += tv * 0.4;
+    linhas.forEach((ln, i) => {
+      y += tv * 1.22;
+      const soma = ln.reduce((s, p) => s + p.w, 0);
+      // justifica, mas sem buracos: se o espaço ficar grande demais a linha fica alinhada à esquerda
+      const just = i < linhas.length - 1 && ln.length > 1 ? (bw - soma) / (ln.length - 1) : esp;
+      const gap = just > esp * 3 ? esp : just;
+      let x = bx;
+      for (const p of ln) { fonteV(p.b, tv); ctx.fillText(p.s, x, y); x += p.w + gap; }
+    });
+  }
+
   // Aniversariantes do mês: nome do mês gigante, "Parabéns" em cursiva e a lista em colunas
   function layoutAnivMes(ctx: Ctx, T: Tema, fmt: Formato) {
     const { w: W, h: H } = FORMATOS[fmt];
@@ -520,11 +654,12 @@ export function iniciarCriativos(sec: HTMLElement, api: Api, apiPublica: string)
     ctx.canvas.width = W; ctx.canvas.height = H;
     ctx.fillStyle = T.fundo; ctx.fillRect(0, 0, W, H);
     if (st.tipo === "versiculo") layoutVersiculo(ctx, T, fmt);
+    else if (st.tipo === "devocional") layoutDevocional(ctx, fmt);
     else if (st.tipo === "aniv-mes") layoutAnivMes(ctx, T, fmt);
     else if (st.tipo === "aniv-pessoa") layoutFoto(ctx, T, fmt, { topo: st.aTopo, titulo: st.aTitulo, data: st.aDia, horarios: "", palavra: st.aNome, preletor: "" });
     else layoutFoto(ctx, T, fmt, st);
     if (st.granulado) {
-      ctx.save(); ctx.globalAlpha = st.tema === "escuro" ? 0.05 : 0.07; ctx.globalCompositeOperation = "overlay";
+      ctx.save(); ctx.globalAlpha = st.tipo === "devocional" ? 0.16 : st.tema === "escuro" ? 0.05 : 0.07; ctx.globalCompositeOperation = "overlay";
       ctx.fillStyle = ctx.createPattern(texturaGrao(), "repeat")!; ctx.fillRect(0, 0, W, H);
       ctx.restore();
     }
@@ -558,7 +693,7 @@ export function iniciarCriativos(sec: HTMLElement, api: Api, apiPublica: string)
     st = { ...st, ...campos, tipo: m.tipo, modelo: id };
     salvar(); preencher();
     if ("foto" in campos) fotoPronta(campos.foto ?? null);
-    if (m.tipo === "versiculo") puxarDevocional(true);
+    if (m.tipo === "versiculo" || m.tipo === "devocional") puxarDevocional(true);
     if (m.tipo === "aniv-mes" && !st.aLista.trim()) puxarAniversariantes(true);
   }
 
@@ -599,7 +734,7 @@ export function iniciarCriativos(sec: HTMLElement, api: Api, apiPublica: string)
     if (soSeVazio && st.vTexto.trim()) return;
     const msg = $("[data-cri-dev-msg]"), dia = st.vDia || hojeISO();
     msg.textContent = "Buscando o Graça Diária de " + dataCurta(dia) + "...";
-    type Dev = { titulo?: string; versiculo?: string; versiculo_ref?: string; data?: string } | null;
+    type Dev = { titulo?: string; versiculo?: string; versiculo_ref?: string; data?: string; tema?: string | null } | null;
     let dev: Dev = null;
     try { dev = (await api("/admin/criativos/devocional?data=" + dia)).devocional as Dev; }
     catch {
@@ -607,7 +742,7 @@ export function iniciarCriativos(sec: HTMLElement, api: Api, apiPublica: string)
       try { const j = await (await fetch(apiPublica + "/?acao=devocional&data=" + dia)).json(); dev = j.devocional && j.devocional.data === dia ? j.devocional : null; } catch { dev = null; }
     }
     if (!dev) { msg.textContent = "Não há Graça Diária agendado para " + dataCurta(dia) + ". Digite o versículo abaixo."; return; }
-    st.vTexto = (dev.versiculo || "").trim(); st.vRef = dev.versiculo_ref || ""; st.vTitulo = dev.titulo || "";
+    st.vTexto = (dev.versiculo || "").trim(); st.vRef = dev.versiculo_ref || ""; st.vTitulo = dev.titulo || ""; st.vTema = dev.tema || "";
     msg.textContent = "Puxado do Graça Diária: " + (dev.titulo || dataCurta(dia)) + ".";
     salvar(); preencher();
   }
@@ -628,7 +763,7 @@ export function iniciarCriativos(sec: HTMLElement, api: Api, apiPublica: string)
 
   /* ----- baixar ----- */
   const nomeArquivo = (fmt: Formato) => {
-    const base = st.tipo === "versiculo" ? "versiculo-" + st.vDia : st.tipo === "aniv-mes" ? "aniversariantes-" + st.aMes : st.tipo === "aniv-pessoa" ? "aniversario-" + st.aNome : st.titulo;
+    const base = st.tipo === "versiculo" || st.tipo === "devocional" ? "versiculo-" + st.vDia : st.tipo === "aniv-mes" ? "aniversariantes-" + st.aMes : st.tipo === "aniv-pessoa" ? "aniversario-" + st.aNome : st.titulo;
     return "arte-" + (base || "graca-e-vida").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-") + "-" + fmt + ".png";
   };
   const baixar = (fmt: Formato) => new Promise<void>((ok) => {
@@ -647,12 +782,12 @@ export function iniciarCriativos(sec: HTMLElement, api: Api, apiPublica: string)
   /* ----- início: espera fontes e logos ----- */
   preencher();
   Promise.all([
-    ...["900 100px Montserrat", "800 30px Montserrat", "600 30px Montserrat", "500 30px Montserrat", "600 60px 'Cormorant Garamond'", "700 60px 'Cormorant Garamond'", "400 100px " + SCRIPT]
+    ...["900 100px Montserrat", "800 30px Montserrat", "600 30px Montserrat", "500 30px Montserrat", "italic 500 30px Montserrat", "italic 800 30px Montserrat", "600 60px 'Cormorant Garamond'", "700 60px 'Cormorant Garamond'", "400 100px " + SCRIPT]
       .map((f) => document.fonts.load(f)),
     carregar("/img/logo.png").then((i) => { img.logoClaro = i; }),
     carregar("/img/artes/logo-escuro.png").then((i) => { img.logoEscuro = i; }),
   ].map((p) => p.catch(() => null))).then(() => {
     fotoPronta(st.foto);
-    if (st.tipo === "versiculo") puxarDevocional(true);
+    if (st.tipo === "versiculo" || st.tipo === "devocional") puxarDevocional(true);
   });
 }
