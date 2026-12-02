@@ -133,7 +133,7 @@ e libere o domínio novo no login e no mural ao vivo:
 
 Endereço: **/equipe/criativos/** (aba **Criativos** no painel, com o mesmo login). Aparece para quem cuida de eventos: Super Admin, Admin, Editor e Mídia.
 
-- Modelos: culto de domingo, sexta de oração, evento, Santa Ceia, versículo do dia, devocional (cartão colorido: dourado, preto, creme, azul ou vinho), aniversariantes do mês, aniversário de uma pessoa e aniversário em destaque (degradê, foto, "feliz aniversário" à mão e versículo).
+- Modelos: culto de domingo, sexta de oração, evento, Santa Ceia, versículo do dia, devocional (cartão colorido: dourado, preto, creme, azul ou vinho), devocional com foto (título gigante e bilhete com o versículo), aniversariantes do mês, aniversário de uma pessoa e aniversário em destaque (degradê, foto, "feliz aniversário" à mão e versículo).
 - Formatos: feed 1080×1350, story 1080×1920 e telão 1920×1080 ("Baixar os 3" baixa todos).
 - **Versículo do dia** e **Devocional** puxam o versículo, a referência e o título do Graça Diária do dia escolhido (inclusive os já agendados).
 - **Aniversariantes do mês** puxa do cadastro de pessoas só o nome curto e o dia (nada de telefone ou idade). Dá para corrigir a lista à mão.
