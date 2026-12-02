@@ -7,7 +7,7 @@
 var VERSAO = "cgv-v4";
 var PAGINAS = VERSAO + "-paginas", IMAGENS = VERSAO + "-imagens", DADOS = VERSAO + "-dados";
 var API = "https://br-wild-tooth-bdylubb6-api.compute.c-8.us-east-2.aws.neon.tech";
-var ACOES_PUBLICAS = ["devocional", "eventos", "mural"];
+var ACOES_PUBLICAS = ["devocional", "eventos", "mural", "escala"];
 
 // O essencial para abrir o app sem internet já na primeira vez
 var ESSENCIAL = [

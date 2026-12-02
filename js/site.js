@@ -31,7 +31,7 @@
   var API = (C.NEON_API_URL || "").trim().replace(/\/$/, "");
   var temApi = /^https:\/\//.test(API);
   function apiGet(acao, extra) {
-    var neon = acao === "mural" || acao === "eventos", base = neon ? API : API_DRIVE;
+    var neon = acao === "mural" || acao === "eventos" || acao === "escala", base = neon ? API : API_DRIVE;
     if (!(neon ? temApi : temDrive)) return Promise.reject(new Error("sem-api"));
     var url = base + (neon ? "/" : "") + "?acao=" + encodeURIComponent(acao) + (extra || "") + "&t=" + Date.now();
     return fetch(url, { method: "GET", redirect: "follow" }).then(function (r) { return r.json(); }).then(function (j) {
@@ -815,6 +815,62 @@
     if (novo) novo.addEventListener("click", function () { ok.hidden = true; form.hidden = false; });
   }
 
+  /* ---------- Página: Escala (link para os voluntários) ---------- */
+  function escala() {
+    var DIAS_L = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+    var MESES_L = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+    var lista = $("[data-esc-lista]"), filtro = $("[data-esc-filtro]"), mesAtual = "", dados = null, escolhido = "";
+    try { escolhido = localStorage.getItem("cgv-escala-min") || ""; } catch (e) { /* ok */ }
+    function nomeMes(m) { var p = m.split("-"); return MESES_L[+p[1] - 1].charAt(0).toUpperCase() + MESES_L[+p[1] - 1].slice(1) + " de " + p[0]; }
+    function desenhar() {
+      var j = dados, mins = [];
+      j.itens.forEach(function (i) { if (mins.indexOf(i.ministerio) < 0) mins.push(i.ministerio); });
+      if (escolhido && mins.indexOf(escolhido) < 0) escolhido = "";
+      filtro.innerHTML = mins.length > 1 ? ['<button type="button" data-min="" aria-pressed="' + (!escolhido) + '">Todos</button>'].concat(mins.map(function (m) {
+        return '<button type="button" data-min="' + esc(m) + '" aria-pressed="' + (escolhido === m) + '">' + esc(m) + "</button>"; })).join("") : "";
+      var proximo = (j.eventos.filter(function (e) { return e.data >= j.hoje; })[0] || {}).id;
+      if (!j.eventos.length) { lista.innerHTML = '<p class="muted">A escala deste mês ainda não foi montada.</p>'; return; }
+      lista.innerHTML = j.eventos.map(function (e) {
+        var p = e.data.split("-"), d = new Date(+p[0], +p[1] - 1, +p[2]);
+        var its = j.itens.filter(function (i) { return i.evento === e.id && (!escolhido || i.ministerio === escolhido); });
+        var porMin = {};
+        its.forEach(function (i) { (porMin[i.ministerio] = porMin[i.ministerio] || {}); (porMin[i.ministerio][i.funcao] = porMin[i.ministerio][i.funcao] || []).push(i); });
+        var corpo = Object.keys(porMin).map(function (m) {
+          return '<div class="esc-pub-min"><h3>' + esc(m) + '</h3>' + Object.keys(porMin[m]).map(function (f) {
+            return '<p><span class="fn">' + (f === m ? "" : esc(f)) + '</span><span class="nomes">' + porMin[m][f].map(function (i) { return esc(i.nome) + (i.confirmado ? ' <span class="ok" title="Confirmado">✓</span>' : ""); }).join(", ") + "</span></p>";
+          }).join("") + "</div>";
+        }).join("") || '<p class="muted" style="padding:6px 0">Ninguém escalado' + (escolhido ? " em " + esc(escolhido) : "") + " neste culto.</p>";
+        var passou = e.data < j.hoje;
+        return '<article class="esc-pub' + (e.id === proximo ? " proximo" : "") + (passou ? " passou" : "") + '"><header><div><p class="dia">' + DIAS_L[d.getDay()] + ", " + dm(d) + "</p>" +
+          '<p class="tit">' + esc(e.titulo) + " · " + esc(e.horario) + "</p></div>" + (e.id === proximo ? '<span class="selo-prox">Próximo culto</span>' : "") + "</header>" + corpo + "</article>";
+      }).join("");
+    }
+    function carregar(m) {
+      lista.innerHTML = '<p class="muted">Carregando a escala…</p>';
+      apiGet("escala", m ? "&mes=" + m : "").then(function (j) {
+        dados = j; mesAtual = j.mes;
+        $("[data-esc-mes]").textContent = nomeMes(j.mes);
+        desenhar();
+      }, function () { lista.innerHTML = '<p class="muted">Não conseguimos carregar a escala agora. Tente de novo em instantes.</p>'; });
+    }
+    filtro.addEventListener("click", function (ev) {
+      var b = ev.target.closest("[data-min]");
+      if (!b) return;
+      escolhido = b.getAttribute("data-min");
+      try { localStorage.setItem("cgv-escala-min", escolhido); } catch (e) { /* ok */ }
+      desenhar();
+    });
+    $$("[data-esc-ir]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var p = mesAtual.split("-"), d = new Date(+p[0], +p[1] - 1 + Number(b.getAttribute("data-esc-ir")), 1);
+        carregar(d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2));
+      });
+    });
+    var zap = $("[data-esc-zap]");
+    if (zap) zap.href = "https://wa.me/?text=" + encodeURIComponent("Escala dos ministérios da Comunidade Graça e Vida: " + location.origin + "/escala/");
+    carregar("");
+  }
+
   /* ---------- Página: Downloads ---------- */
   function downloads() {
     var now = new Date(), seg = new Date(now); seg.setHours(0, 0, 0, 0);
@@ -1109,5 +1165,5 @@
   try { app(); } catch (e) { /* o app é um extra: nunca pode quebrar o site */ }
   try { notificacoes(); } catch (e) { /* idem */ }
   var p = document.body.getAttribute("data-pagina");
-  ({ inicio: inicio, eventos: eventos, aovivo: aovivo, oracao: oracao, primeira: primeira, downloads: downloads, missoes: missoes, "missoes-contribua": missoesContribua }[p] || function () {})();
+  ({ inicio: inicio, eventos: eventos, aovivo: aovivo, oracao: oracao, primeira: primeira, downloads: downloads, escala: escala, missoes: missoes, "missoes-contribua": missoesContribua }[p] || function () {})();
 })();

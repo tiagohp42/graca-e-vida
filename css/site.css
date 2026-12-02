@@ -640,3 +640,30 @@ body.menu-aberto .wa-flutuante{display:none}
 .gd-home-vers{font-family:var(--serif);font-style:italic;font-size:19px;line-height:1.4;color:#EDE5D9;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .gd-home-ref{font-size:13px;font-weight:700;color:#CFC6B8}
 .gd-home-ler{margin-top:6px;font-weight:800;color:var(--ouro)}
+
+/* Página /escala/ (escala dos ministérios para os voluntários) */
+.esc-pub-topo{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.esc-pub-mes{display:flex;align-items:center;gap:12px}
+.esc-pub-mes b{font-family:var(--serif);font-size:26px;min-width:190px;text-align:center}
+.esc-pub-filtro{display:flex;flex-wrap:wrap;gap:8px}
+.esc-pub-filtro:empty{display:none}
+.esc-pub-filtro button{font:inherit;font-size:14px;font-weight:600;border:1.5px solid #d9cbb0;background:#fff;border-radius:999px;padding:8px 14px;min-height:40px;cursor:pointer;color:#17120D}
+.esc-pub-filtro button[aria-pressed="true"]{background:#17120D;color:#fff;border-color:#17120D}
+.esc-pub-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.esc-pub{background:#fff;border-radius:16px;overflow:hidden;border:1px solid #eee4d2}
+.esc-pub.proximo{border:2px solid #C9A54A;box-shadow:0 10px 30px rgba(134,95,24,.15)}
+.esc-pub.passou{opacity:.6}
+.esc-pub header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;background:#17120D;color:#fff;padding:14px 16px}
+.esc-pub .dia{font-family:var(--serif);font-size:22px;font-weight:700;line-height:1.1}
+.esc-pub .tit{font-size:13px;color:#d9cbb0;margin-top:2px}
+.esc-pub .selo-prox{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;background:linear-gradient(135deg,#E1C66A,#C9A54A);color:#17120D;border-radius:999px;padding:5px 10px;white-space:nowrap}
+.esc-pub-min{padding:10px 16px 12px;border-top:1px solid #f1e9d9}
+.esc-pub-min:first-of-type{border-top:0}
+.esc-pub-min h3{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#865F18;margin:0 0 4px}
+.esc-pub-min p{display:flex;gap:10px;font-size:15px;line-height:1.45;margin:2px 0}
+.esc-pub-min .fn{flex:0 0 auto;color:#6b5f52;min-width:0}
+.esc-pub-min .fn:empty{display:none}
+.esc-pub-min .fn:not(:empty)::after{content:":"}
+.esc-pub-min .nomes{font-weight:600;color:#17120D}
+.esc-pub-min .ok{color:#2f7a3d;font-weight:800}
+@media (max-width:560px){.esc-pub-lista{grid-template-columns:1fr}.esc-pub-mes b{min-width:0;font-size:22px}}

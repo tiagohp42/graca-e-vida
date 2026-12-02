@@ -395,6 +395,25 @@ app.get("/", async (c) => {
     );
     return c.json({ ok: true, eventos: rows.map(comArte) });
   }
+  if (acao === "escala") {
+    // Escala dos ministérios para os voluntários (página /escala/, link sem índice no Google).
+    // Só o nome curto (como chamar ou o nome) e a função; quem recusou não aparece. Nada de contato.
+    const mes = mesOk(c.req.query("mes")) || (await pool.query(`SELECT to_char(${HOJE_DATA}, 'YYYY-MM') AS m`)).rows[0].m;
+    const ini = mes + "-01";
+    const [{ rows: eventos }, { rows: itens }, { rows: [h] }] = await Promise.all([
+      pool.query(`SELECT id::text, to_char(data, 'YYYY-MM-DD') AS data, horario, titulo FROM escala_eventos
+        WHERE data >= $1::date AND data < ($1::date + interval '1 month') ORDER BY data, horario`, [ini]),
+      pool.query(`SELECT i.evento_id::text AS evento, m.nome AS ministerio, m.ordem AS mo, f.nome AS funcao, f.ordem AS fo,
+          COALESCE(NULLIF(p.como_chamar, ''), p.nome) AS nome, (i.status = 'confirmado') AS confirmado
+        FROM escala_itens i JOIN escala_eventos e ON e.id = i.evento_id JOIN ministerio_funcoes f ON f.id = i.funcao_id
+        JOIN ministerios m ON m.id = f.ministerio_id JOIN pessoas p ON p.id = i.pessoa_id
+        WHERE e.data >= $1::date AND e.data < ($1::date + interval '1 month') AND i.status <> 'recusado' AND p.arquivado_em IS NULL
+        ORDER BY m.ordem, f.ordem, i.id`, [ini]),
+      pool.query(`SELECT to_char(${HOJE_DATA}, 'YYYY-MM-DD') AS hoje`),
+    ]);
+    c.header("Cache-Control", "public, max-age=60");
+    return c.json({ ok: true, mes, hoje: h.hoje, eventos, itens: itens.map(({ mo, fo, ...x }) => (void mo, void fo, x)) });
+  }
   if (acao === "teste") {
     await pool.query("SELECT 1");
     return c.json({ ok: true, mensagem: "Ligação com o banco funcionando." });
