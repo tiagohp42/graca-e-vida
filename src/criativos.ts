@@ -1,0 +1,658 @@
+/* Criativos (/equipe/criativos/): gerador de artes da comunicação, dentro do painel e com o mesmo login.
+   Tudo é desenhado no navegador (canvas): nenhuma foto é enviada para a internet.
+   Modelos: cultos e eventos, versículo do dia (Graça Diária) e aniversariantes (do mês ou de uma pessoa).
+   Formatos: feed 1080×1350, story 1080×1920 e telão 1920×1080. */
+
+type Api = (caminho: string, init?: RequestInit) => Promise<Record<string, unknown>>;
+type Formato = "feed" | "story" | "telao";
+type Tipo = "culto" | "versiculo" | "aniv-mes" | "aniv-pessoa";
+type Caixa = { x: number; y: number; w: number; h: number };
+type Ctx = CanvasRenderingContext2D;
+
+type Estado = {
+  tipo: Tipo; modelo: string; formato: Formato; tema: "claro" | "escuro"; forma: string; granulado: boolean;
+  slogan: string; endereco: string; cidade: string;
+  // culto / evento
+  titulo: string; topo: string; data: string; horarios: string; palavra: string; preletor: string;
+  foto: string | null; fotoZoom: string; fotoX: string; fotoY: string; escurecer: string; pessoaZoom: string; pessoaX: string;
+  // versículo do dia
+  vDia: string; vTopo: string; vTexto: string; vRef: string; vTitulo: string;
+  // aniversariantes
+  aMes: string; aLista: string; aNome: string; aDia: string; aTitulo: string; aTopo: string;
+};
+// Os campos de texto, para o "preencher" do formulário
+type Chave = keyof Estado;
+
+const FORMATOS: Record<Formato, { w: number; h: number }> = {
+  feed: { w: 1080, h: 1350 }, story: { w: 1080, h: 1920 }, telao: { w: 1920, h: 1080 },
+};
+
+type Tema = { fundo: string; rodape: string; tinta: string; titulo: [string, string, string]; vazio: string; cursiva: string; ouro: string; logo: "claro" | "escuro" };
+const TEMAS: Record<string, Tema> = {
+  claro: { fundo: "#F3ECDF", rodape: "#E8DECB", tinta: "#17120D", titulo: ["#17120D", "#17120D", "#7A5716"], vazio: "#17120D", cursiva: "#F5EFE6", ouro: "#865F18", logo: "escuro" },
+  escuro: { fundo: "#0E0B08", rodape: "#17120D", tinta: "#F5EFE6", titulo: ["#F0DC90", "#E1C66A", "#9C7426"], vazio: "#2A2219", cursiva: "#F5EFE6", ouro: "#E1C66A", logo: "claro" },
+};
+
+const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const SEMANA = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+const hojeISO = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+const dataCurta = (iso: string) => { const [, m, d] = iso.split("-").map(Number); return d + " " + MESES[m - 1].slice(0, 3); };
+const semanaDe = (iso: string) => SEMANA[new Date(iso + "T12:00:00").getDay()];
+function proximoDia(semana: number) {
+  const d = new Date(hojeISO() + "T12:00:00");
+  d.setDate(d.getDate() + ((semana - d.getDay() + 7) % 7));
+  return d.getDate() + " " + MESES[d.getMonth()].slice(0, 3);
+}
+
+const FOTOS: Record<string, string> = { louvor: "/img/louvor.jpg", adoracao: "/img/adoracao.jpg", hero: "/img/hero.jpg", mensagens: "/img/mensagens.jpg", fachada: "/img/fachada.jpg" };
+
+type Modelo = { nome: string; tipo: Tipo; campos: Partial<Estado> | (() => Partial<Estado>) };
+const MODELOS: Record<string, Modelo> = {
+  domingo: { nome: "Culto de domingo", tipo: "culto", campos: () => ({ titulo: "DMNG", topo: "DOMINGO NA GRAÇA E VIDA", data: proximoDia(0), horarios: "19h", palavra: "Domingo", preletor: "", tema: "claro", forma: "curva", foto: "louvor" }) },
+  sexta: { nome: "Sexta de oração", tipo: "culto", campos: () => ({ titulo: "ORAÇÃO", topo: "SEXTA É DIA DE ORAR", data: proximoDia(5), horarios: "20h", palavra: "Sexta", preletor: "", tema: "escuro", forma: "arco", foto: "adoracao" }) },
+  evento: { nome: "Evento", tipo: "culto", campos: () => ({ titulo: "EVENTO", topo: "VOCÊ É NOSSO CONVIDADO", data: proximoDia(6), horarios: "19h30", palavra: "Venha", preletor: "", tema: "claro", forma: "recorte", foto: "hero" }) },
+  ceia: { nome: "Santa Ceia", tipo: "culto", campos: () => ({ titulo: "CEIA", topo: "FAZEI ISTO EM MEMÓRIA DE MIM", data: proximoDia(0), horarios: "19h", palavra: "Comunhão", preletor: "", tema: "escuro", forma: "cantos", foto: "mensagens" }) },
+  versiculo: { nome: "Versículo do dia", tipo: "versiculo", campos: () => ({ vDia: hojeISO(), tema: "escuro" }) },
+  anivMes: { nome: "Aniversariantes do mês", tipo: "aniv-mes", campos: () => ({ aMes: hojeISO().slice(0, 7), aTitulo: "Parabéns", tema: "claro" }) },
+  anivPessoa: { nome: "Aniversário (pessoa)", tipo: "aniv-pessoa", campos: () => ({ aTitulo: "PARABÉNS", aTopo: "FELIZ ANIVERSÁRIO", aDia: dataCurta(hojeISO()), tema: "claro", forma: "arco", foto: null, fotoY: "30" }) },
+};
+
+const BASE: Estado = {
+  tipo: "culto", modelo: "domingo", formato: "feed", tema: "claro", forma: "curva", granulado: true,
+  slogan: "UM LUGAR PARA *TODOS*", endereco: "RUA INDEPENDÊNCIA, 259", cidade: "TELÊMACO BORBA/PR",
+  titulo: "DMNG", topo: "DOMINGO NA GRAÇA E VIDA", data: "", horarios: "19h", palavra: "Domingo", preletor: "",
+  foto: "louvor", fotoZoom: "1", fotoX: "50", fotoY: "40", escurecer: "15", pessoaZoom: "1", pessoaX: "55",
+  vDia: "", vTopo: "GRAÇA DIÁRIA", vTexto: "", vRef: "", vTitulo: "",
+  aMes: "", aLista: "", aNome: "", aDia: "", aTitulo: "Parabéns", aTopo: "FELIZ ANIVERSÁRIO",
+};
+
+/* ---------- desenho: peças ---------- */
+const espac = (ctx: Ctx, px: number) => { (ctx as Ctx & { letterSpacing?: string }).letterSpacing = px + "px"; };
+const SCRIPT = "'Mrs Saint Delafield'";
+
+function caber(ctx: Ctx, texto: string, peso: string, familia: string, largura: number, max: number, track = 0) {
+  let t = max;
+  for (; t > 10; t -= 2) {
+    ctx.font = peso + " " + t + "px " + familia; espac(ctx, track * t);
+    if (ctx.measureText(texto).width <= largura) break;
+  }
+  return t;
+}
+
+function quebrar(ctx: Ctx, texto: string, largura: number): string[] {
+  const linhas: string[] = [];
+  for (const par of texto.split(/\n/)) {
+    let linha = "";
+    for (const p of par.split(/\s+/).filter(Boolean)) {
+      const t = linha ? linha + " " + p : p;
+      if (ctx.measureText(t).width > largura && linha) { linhas.push(linha); linha = p; } else linha = t;
+    }
+    if (linha) linhas.push(linha);
+  }
+  return linhas;
+}
+
+function caminhoForma(ctx: Ctx, b: Caixa, forma: string) {
+  const { x, y, w, h } = b;
+  ctx.beginPath();
+  if (forma === "arco") {
+    const r = Math.min(w / 2, h / 2);
+    ctx.moveTo(x, y + h); ctx.lineTo(x, y + r);
+    ctx.arc(x + r, y + r, r, Math.PI, 1.5 * Math.PI);
+    ctx.lineTo(x + w - r, y);
+    ctx.arc(x + w - r, y + r, r, 1.5 * Math.PI, 0);
+    ctx.lineTo(x + w, y + h);
+  } else if (forma === "curva") {
+    const r = Math.min(w * 0.5, h * 0.75);
+    ctx.moveTo(x, y + h); ctx.lineTo(x, y + r);
+    ctx.arc(x + r, y + r, r, Math.PI, 1.5 * Math.PI);
+    ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h);
+  } else if (forma === "recorte") {
+    const c = Math.min(w, h) * 0.22;
+    ctx.moveTo(x, y + h); ctx.lineTo(x, y + c); ctx.lineTo(x + c, y);
+    ctx.lineTo(x + w - c, y); ctx.lineTo(x + w, y + c); ctx.lineTo(x + w, y + h);
+  } else {
+    ctx.roundRect(x, y, w, h, 44);
+  }
+  ctx.closePath();
+}
+
+function cobrir(ctx: Ctx, im: HTMLImageElement, b: Caixa, zoom: number, px: number, py: number) {
+  const e = Math.max(b.w / im.width, b.h / im.height) * zoom;
+  const w = im.width * e, h = im.height * e;
+  ctx.drawImage(im, b.x + (b.w - w) * (px / 100), b.y + (b.h - h) * (py / 100), w, h);
+}
+
+function contorno(ctx: Ctx, x: number, y: number, w: number, h: number, r: number, cor: string, lw = 2.5) {
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.lineWidth = lw; ctx.strokeStyle = cor; ctx.stroke();
+}
+
+// Barra do topo: palavras espalhadas dentro de uma pílula. Com "·" separa por grupos ("GRAÇA DIÁRIA · 2 DEZ").
+function barraTopo(ctx: Ctx, T: Tema, texto: string, x: number, y: number, w: number, h: number) {
+  contorno(ctx, x, y, w, h, h / 2, T.tinta);
+  const bruto = texto.trim().toUpperCase();
+  const palavras = (bruto.includes("·") ? bruto.split("·").map((s) => s.trim()) : bruto.split(/\s+/)).filter(Boolean).slice(0, 6);
+  if (!palavras.length) return;
+  const pad = h * 0.6, inner = w - pad * 2;
+  let t = Math.round(h * 0.32);
+  ctx.fillStyle = T.tinta; ctx.textBaseline = "middle";
+  const medir = () => { ctx.font = "600 " + t + "px Montserrat"; espac(ctx, t * 0.04); return palavras.reduce((s, p) => s + ctx.measureText(p).width, 0); };
+  let total = medir();
+  while (total + (palavras.length - 1) * t > inner && t > 12) { t--; total = medir(); }
+  if (palavras.length === 1) { ctx.textAlign = "center"; ctx.fillText(palavras[0], x + w / 2, y + h / 2 + 1); espac(ctx, 0); return; }
+  const gap = (inner - total) / (palavras.length - 1);
+  let cx = x + pad; ctx.textAlign = "left";
+  for (const p of palavras) { ctx.fillText(p, cx, y + h / 2 + 1); cx += ctx.measureText(p).width + gap; }
+  espac(ctx, 0);
+}
+
+// Título gigante com degradê. Devolve a altura usada (sem desenhar se "so medir").
+function titulo(ctx: Ctx, T: Tema, texto: string, x: number, y: number, w: number, max: number, soMedir = false) {
+  const txt = texto.trim().toUpperCase() || " ";
+  const t = caber(ctx, txt, "900", "Montserrat", w, max, -0.06);
+  ctx.font = "900 " + t + "px Montserrat"; espac(ctx, -0.06 * t);
+  // altura das maiúsculas da Montserrat (~0,71) + espaço para acento (Ã, É...)
+  const acento = /[ÁÀÂÃÉÊÍÓÔÕÚ]/.test(txt) ? 0.2 * t : 0, alt = 0.71 * t + acento;
+  if (!soMedir) {
+    const g = ctx.createLinearGradient(x, y, x + w, y + alt);
+    g.addColorStop(0, T.titulo[0]); g.addColorStop(0.55, T.titulo[1]); g.addColorStop(1, T.titulo[2]);
+    ctx.fillStyle = g; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    ctx.fillText(txt, x + Math.max(0, (w - ctx.measureText(txt).width) / 2), y + alt);
+  }
+  espac(ctx, 0);
+  return alt;
+}
+
+// Linha: data ———— [19h] [20h]
+function linhaData(ctx: Ctx, T: Tema, data: string, horarios: string, x: number, y: number, w: number, h: number) {
+  const horas = horarios.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 3);
+  ctx.textBaseline = "middle";
+  const ts = Math.round(h * 0.6);
+  let esq = x;
+  if (data.trim()) {
+    ctx.font = "500 " + ts + "px Montserrat"; espac(ctx, -0.04 * ts); ctx.fillStyle = T.tinta; ctx.textAlign = "left";
+    ctx.fillText(data.trim(), x, y + h / 2);
+    esq = x + ctx.measureText(data.trim()).width + h * 0.4;
+  }
+  ctx.font = "500 " + ts + "px Montserrat"; espac(ctx, -0.03 * ts);
+  let dir = x + w;
+  for (let i = horas.length - 1; i >= 0; i--) {
+    const lw = ctx.measureText(horas[i]).width + h * 0.6; dir -= lw;
+    contorno(ctx, dir, y, lw, h, h * 0.28, T.tinta);
+    ctx.fillStyle = T.tinta; ctx.textAlign = "center"; ctx.fillText(horas[i], dir + lw / 2, y + h / 2 + 1);
+    dir -= h * 0.25;
+  }
+  espac(ctx, 0);
+  if (dir - h * 0.2 > esq + 20) {
+    ctx.beginPath(); ctx.moveTo(esq, y + h / 2); ctx.lineTo(dir - h * 0.2, y + h / 2);
+    ctx.lineWidth = 2; ctx.strokeStyle = T.tinta; ctx.stroke();
+  }
+}
+
+// Texto com *negrito*
+function textoMisto(ctx: Ctx, txt: string, x: number, y: number, t: number, cor: string, alinhar: CanvasTextAlign, maxW: number) {
+  const partes = txt.toUpperCase().split("*").map((s, i) => ({ s, b: i % 2 === 1 })).filter((p) => p.s);
+  const fonte = (b: boolean) => { ctx.font = (b ? "800 " : "500 ") + t + "px Montserrat"; espac(ctx, t * 0.03); };
+  const medir = () => partes.reduce((s, p) => { fonte(p.b); return s + ctx.measureText(p.s).width; }, 0);
+  let w = medir();
+  while (w > maxW && t > 10) { t--; w = medir(); }
+  let cx = alinhar === "center" ? x - w / 2 : alinhar === "right" ? x - w : x;
+  ctx.fillStyle = cor; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  for (const p of partes) { fonte(p.b); ctx.fillText(p.s, cx, y); cx += ctx.measureText(p.s).width; }
+  espac(ctx, 0);
+}
+
+function cursiva(ctx: Ctx, texto: string, x: number, y: number, t: number, cor: string, alinhar: CanvasTextAlign, giro = -0.06, sombra = true) {
+  ctx.save();
+  ctx.font = "400 " + t + "px " + SCRIPT; espac(ctx, 0);
+  ctx.translate(x, y); ctx.rotate(giro);
+  if (sombra) { ctx.shadowColor = "rgba(0,0,0,.3)"; ctx.shadowBlur = 16; }
+  ctx.fillStyle = cor; ctx.textAlign = alinhar; ctx.textBaseline = "alphabetic";
+  ctx.fillText(texto, 0, 0);
+  ctx.restore();
+}
+
+/* ---------- o gerador ---------- */
+export function iniciarCriativos(sec: HTMLElement, api: Api, apiPublica: string) {
+  const $ = <T extends HTMLElement>(s: string) => sec.querySelector<T>(s)!;
+  const $$ = <T extends HTMLElement>(s: string) => [...sec.querySelectorAll<T>(s)];
+  const CHAVE = "gv-criativos-v1";
+  let st: Estado;
+  try { st = { ...BASE, ...JSON.parse(localStorage.getItem(CHAVE) || "{}") }; } catch { st = { ...BASE }; }
+  if (!st.data) st.data = proximoDia(0);
+  if (!st.vDia) st.vDia = hojeISO();
+  if (!st.aMes) st.aMes = hojeISO().slice(0, 7);
+  const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(st)); } catch { /* sem espaço: segue */ } };
+
+  const img: { foto: HTMLImageElement | null; pessoa: HTMLImageElement | null; logoClaro: HTMLImageElement | null; logoEscuro: HTMLImageElement | null } =
+    { foto: null, pessoa: null, logoClaro: null, logoEscuro: null };
+  const carregar = (src: string) => new Promise<HTMLImageElement>((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = erro; i.src = src; });
+
+  sec.innerHTML = `
+  <div class="cri">
+    <form class="cri-painel" data-cri-form autocomplete="off">
+      <h3>Modelo</h3>
+      <div class="cri-op" data-cri-modelos>${Object.entries(MODELOS).map(([id, m]) => `<button type="button" data-modelo="${id}">${m.nome}</button>`).join("")}</div>
+
+      <div data-so="culto">
+        <h3>Textos</h3>
+        <label class="campo"><span>Título grande</span><input name="titulo" maxlength="14"><small>Curto fica mais forte: DMNG, SEXTA, CULTO, CEIA...</small></label>
+        <label class="campo"><span>Frase da barra do topo</span><input name="topo" maxlength="60"><small>As palavras se espalham pela barra (até 6). Use · para juntar: "CULTO · 7 DEZ"</small></label>
+        <div class="cri-dupla">
+          <label class="campo"><span>Data</span><input name="data" maxlength="20"></label>
+          <label class="campo"><span>Horários</span><input name="horarios" maxlength="30"><small>Separe por vírgula</small></label>
+        </div>
+        <div class="cri-dupla">
+          <label class="campo"><span>Palavra cursiva</span><input name="palavra" maxlength="16"><small>Vazio = sem</small></label>
+          <label class="campo"><span>Quem ministra</span><input name="preletor" maxlength="28"><small>Vazio = sem</small></label>
+        </div>
+      </div>
+
+      <div data-so="versiculo">
+        <h3>Versículo do dia</h3>
+        <div class="cri-dupla">
+          <label class="campo"><span>Dia do Graça Diária</span><input type="date" name="vDia"></label>
+          <div class="campo"><span>&nbsp;</span><button class="btn btn-preto btn-sm" type="button" data-cri-dev>Puxar do Graça Diária</button></div>
+        </div>
+        <p class="msg" data-cri-dev-msg></p>
+        <label class="campo"><span>Versículo</span><textarea name="vTexto" rows="4" maxlength="600"></textarea></label>
+        <div class="cri-dupla">
+          <label class="campo"><span>Referência</span><input name="vRef" maxlength="40"></label>
+          <label class="campo"><span>Título do devocional</span><input name="vTitulo" maxlength="60"><small>Aparece em cursiva. Vazio = sem</small></label>
+        </div>
+        <label class="campo"><span>Barra do topo</span><input name="vTopo" maxlength="60"><small>O dia é colocado sozinho depois do texto</small></label>
+      </div>
+
+      <div data-so="aniv-mes">
+        <h3>Aniversariantes do mês</h3>
+        <div class="cri-dupla">
+          <label class="campo"><span>Mês</span><input type="month" name="aMes"></label>
+          <div class="campo"><span>&nbsp;</span><button class="btn btn-preto btn-sm" type="button" data-cri-aniv>Puxar do cadastro</button></div>
+        </div>
+        <p class="msg" data-cri-aniv-msg></p>
+        <label class="campo"><span>Lista (um por linha: dia - nome)</span><textarea name="aLista" rows="8" maxlength="3000"></textarea><small>Pode corrigir, tirar ou acrescentar nomes à mão.</small></label>
+        <label class="campo"><span>Palavra cursiva</span><input name="aTitulo" maxlength="16"></label>
+      </div>
+
+      <div data-so="aniv-pessoa">
+        <h3>Aniversário</h3>
+        <div class="cri-dupla">
+          <label class="campo"><span>Nome</span><input name="aNome" maxlength="24"><small>Vai em cursiva por cima da foto</small></label>
+          <label class="campo"><span>Data</span><input name="aDia" maxlength="20"></label>
+        </div>
+        <div class="cri-dupla">
+          <label class="campo"><span>Título grande</span><input name="aTitulo" maxlength="14"></label>
+          <label class="campo"><span>Barra do topo</span><input name="aTopo" maxlength="60"></label>
+        </div>
+      </div>
+
+      <div data-so="culto aniv-pessoa">
+        <h3>Foto</h3>
+        <label class="campo"><span>Foto de fundo</span><input type="file" accept="image/*" data-cri-foto></label>
+        <div class="cri-op" data-cri-fotos>${Object.keys(FOTOS).map((n) => `<button type="button" data-v="${n}">${n[0].toUpperCase() + n.slice(1)}</button>`).join("")}</div>
+        <label class="campo"><span>Zoom da foto</span><input type="range" name="fotoZoom" min="1" max="2.5" step="0.01"></label>
+        <div class="cri-dupla">
+          <label class="campo"><span>Posição ↔</span><input type="range" name="fotoX" min="0" max="100" step="1"></label>
+          <label class="campo"><span>Posição ↕</span><input type="range" name="fotoY" min="0" max="100" step="1"></label>
+        </div>
+        <label class="campo"><span>Escurecer a foto</span><input type="range" name="escurecer" min="0" max="70" step="1"></label>
+        <label class="campo"><span>Pessoa recortada (opcional)</span><input type="file" accept="image/png,image/webp" data-cri-pessoa>
+          <small>PNG sem fundo (ex.: do remove.bg). A cabeça pode "sair" da forma.</small></label>
+        <button class="btn btn-borda btn-sm" type="button" data-cri-tirar hidden>Tirar a pessoa</button>
+        <div data-cri-ctrl-pessoa hidden>
+          <label class="campo"><span>Tamanho da pessoa</span><input type="range" name="pessoaZoom" min="0.5" max="1.8" step="0.01"></label>
+          <label class="campo"><span>Posição da pessoa ↔</span><input type="range" name="pessoaX" min="0" max="100" step="1"></label>
+        </div>
+      </div>
+
+      <h3>Estilo</h3>
+      <div class="cri-op" data-grupo="tema"><button type="button" data-v="claro">Creme</button><button type="button" data-v="escuro">Preto e dourado</button></div>
+      <div class="cri-op" data-grupo="forma" data-so="culto aniv-pessoa"><button type="button" data-v="curva">Curva</button><button type="button" data-v="arco">Arco</button><button type="button" data-v="recorte">Recorte</button><button type="button" data-v="cantos">Cantos</button></div>
+      <label class="cri-check"><input type="checkbox" name="granulado"> Textura de papel</label>
+      <h3>Rodapé</h3>
+      <label class="campo"><span>Frase</span><input name="slogan" maxlength="40"><small>*Asteriscos* = negrito</small></label>
+      <div class="cri-dupla">
+        <label class="campo"><span>Endereço</span><input name="endereco" maxlength="40"></label>
+        <label class="campo"><span>Cidade</span><input name="cidade" maxlength="30"></label>
+      </div>
+    </form>
+
+    <div class="cri-palco">
+      <div class="cri-barra">
+        <div class="cri-op" data-grupo="formato"><button type="button" data-v="feed">Feed 4:5</button><button type="button" data-v="story">Story 9:16</button><button type="button" data-v="telao">Telão 16:9</button></div>
+        <div class="cri-op"><button class="btn btn-ouro btn-sm" type="button" data-cri-baixar>Baixar PNG</button><button class="btn btn-preto btn-sm" type="button" data-cri-todos>Baixar os 3</button></div>
+      </div>
+      <div class="cri-tela"><canvas data-cri-canvas width="1080" height="1350" aria-label="Prévia da arte"></canvas></div>
+      <p class="msg">O que você digita fica salvo neste navegador. A foto enviada precisa ser escolhida de novo se fechar a página.</p>
+    </div>
+  </div>`;
+
+  const form = $<HTMLFormElement>("[data-cri-form]");
+  const canvas = $<HTMLCanvasElement>("[data-cri-canvas]");
+
+  /* ----- layouts ----- */
+  let grao: HTMLCanvasElement | null = null;
+  function texturaGrao() {
+    if (grao) return grao;
+    const c = document.createElement("canvas"); c.width = c.height = 220;
+    const g = c.getContext("2d")!, d = g.createImageData(220, 220);
+    for (let i = 0; i < d.data.length; i += 4) { const v = Math.random() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
+    g.putImageData(d, 0, 0);
+    return (grao = c);
+  }
+
+  function rodape(ctx: Ctx, T: Tema, W: number, y: number, h: number, m: number, ateOFim: boolean) {
+    ctx.fillStyle = T.rodape; ctx.fillRect(0, y, W, ateOFim ? ctx.canvas.height - y : h);
+    const meio = y + h / 2, t = Math.round(h * 0.17), col = (W - m * 2) / 3 - 24;
+    textoMisto(ctx, st.endereco, m, meio - t * 0.75, t, T.tinta, "left", col);
+    textoMisto(ctx, "*" + st.cidade + "*", m, meio + t * 0.75, t, T.tinta, "left", col);
+    textoMisto(ctx, st.slogan, W / 2, meio, t, T.tinta, "center", col);
+    const lg = T.logo === "escuro" ? img.logoEscuro : img.logoClaro;
+    if (lg) { const lh = h * 0.86, lw = lg.width * lh / lg.height; ctx.drawImage(lg, W - m - lw, meio - lh / 2, lw, lh); }
+  }
+
+  // Foto na forma + pessoa recortada + palavra cursiva + nome de quem ministra
+  function foto(ctx: Ctx, T: Tema, b: Caixa, limiteTopo: number, palavra: string, preletor: string) {
+    ctx.save(); caminhoForma(ctx, b, st.forma); ctx.clip();
+    ctx.fillStyle = T.vazio; ctx.fillRect(b.x, b.y, b.w, b.h);
+    if (img.foto) cobrir(ctx, img.foto, b, +st.fotoZoom, +st.fotoX, +st.fotoY);
+    const esc = +st.escurecer / 100;
+    if (esc > 0) {
+      const g = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
+      g.addColorStop(0, "rgba(11,9,7," + esc * 0.6 + ")"); g.addColorStop(1, "rgba(11,9,7," + Math.min(0.9, esc * 1.5) + ")");
+      ctx.fillStyle = g; ctx.fillRect(b.x, b.y, b.w, b.h);
+    }
+    ctx.restore();
+
+    if (img.pessoa) {
+      const ext = Math.max(0, Math.min(b.h * 0.4, b.y - limiteTopo));
+      ctx.save(); ctx.beginPath(); ctx.rect(b.x - 2, b.y - ext, b.w + 4, b.h + ext); ctx.clip();
+      const h = b.h * 1.08 * +st.pessoaZoom, w = img.pessoa.width * (h / img.pessoa.height);
+      ctx.drawImage(img.pessoa, b.x + b.w * (+st.pessoaX / 100) - w / 2, b.y + b.h - h, w, h);
+      ctx.restore();
+    }
+
+    const pal = palavra.trim();
+    if (pal) {
+      ctx.save(); ctx.beginPath(); ctx.rect(b.x - 40, b.y - 200, b.w + 80, b.h + 200); ctx.clip();
+      const t = Math.min(caber(ctx, pal, "400", SCRIPT, b.w * 0.95, 520), b.h * 0.62);
+      cursiva(ctx, pal, b.x + b.w * 0.03, b.y + b.h * 0.9, t, T.cursiva, "left");
+      ctx.restore();
+    }
+
+    const pre = preletor.trim();
+    if (pre) {
+      const t = Math.round(Math.min(b.w, b.h) * 0.1);
+      const topoForma = st.forma === "arco" ? Math.min(b.w / 2, b.h / 2) * 0.55 : st.forma === "recorte" ? Math.min(b.w, b.h) * 0.22 : 0;
+      cursiva(ctx, pre, b.x + b.w * 0.95, b.y + topoForma + t * 1.1, t, T.cursiva, "right", -0.07);
+    }
+  }
+
+  // Culto, evento e aniversário de uma pessoa: barra, título gigante, data/horários e foto
+  function layoutFoto(ctx: Ctx, T: Tema, fmt: Formato, d: { topo: string; titulo: string; data: string; horarios: string; palavra: string; preletor: string }) {
+    const { w: W, h: H } = FORMATOS[fmt];
+    if (fmt === "telao") {
+      const m = 72, fh = 120, ft = H - fh;
+      barraTopo(ctx, T, d.topo, m, 44, W - m * 2, 70);
+      const box: Caixa = { x: W * 0.53, y: 44 + 70 + 44, w: W - m - W * 0.53, h: 0 }; box.h = ft - 28 - box.y;
+      const colW = box.x - m - 56, lh = 78;
+      const tAlt = titulo(ctx, T, d.titulo, 0, 0, colW, 330, true), total = tAlt + 40 + lh;
+      const y0 = box.y + (box.h - total) / 2;
+      titulo(ctx, T, d.titulo, m, y0, colW, 330);
+      linhaData(ctx, T, d.data, d.horarios, m, y0 + tAlt + 40, colW, lh);
+      foto(ctx, T, box, 44 + 70 + 10, d.palavra, d.preletor);
+      rodape(ctx, T, W, ft, fh, m, true);
+      return;
+    }
+    const story = fmt === "story", m = 56;
+    // story: margens maiores em cima e embaixo, onde o Instagram põe os botões
+    const topo = story ? 190 : 44, seguro = story ? 200 : 0, fh = 118;
+    barraTopo(ctx, T, d.topo, m, topo, W - m * 2, 74);
+    let y = topo + 74 + 40;
+    y += titulo(ctx, T, d.titulo, m - 6, y, W - m * 2 + 12, story ? 360 : 330) + 34;
+    const lh = 70; linhaData(ctx, T, d.data, d.horarios, m, y, W - m * 2, lh);
+    const limite = y + lh + 10;
+    y += lh + 40;
+    const ft = H - seguro - fh;
+    foto(ctx, T, { x: m, y, w: W - m * 2, h: ft - 26 - y }, limite, d.palavra, d.preletor);
+    rodape(ctx, T, W, ft, fh, m, !story);
+  }
+
+  // Versículo do dia: aspas, texto em serifa, referência e o título do devocional em cursiva
+  function layoutVersiculo(ctx: Ctx, T: Tema, fmt: Formato) {
+    const { w: W, h: H } = FORMATOS[fmt];
+    const telao = fmt === "telao", story = fmt === "story";
+    const m = telao ? 72 : 56, topo = story ? 190 : 44, seguro = story ? 200 : 0, fh = telao ? 120 : 118, ph = telao ? 70 : 74;
+    const dia = st.vDia ? semanaDe(st.vDia) + " · " + dataCurta(st.vDia) : "";
+    barraTopo(ctx, T, [st.vTopo, dia].filter(Boolean).join(" · "), m, topo, W - m * 2, ph);
+    const ft = H - seguro - fh;
+    const areaY = topo + ph + (telao ? 40 : 60), areaH = ft - areaY - (telao ? 30 : 50);
+    const mx = telao ? 220 : 90, larg = W - mx * 2;
+
+    // tudo (aspas, texto, referência e título) forma um bloco centralizado na altura
+    const aspas = telao ? 200 : 260, aspasH = aspas * 0.42;
+    const texto = st.vTexto.trim() || "Escolha o dia e toque em “Puxar do Graça Diária”, ou digite o versículo.";
+    const ref = st.vRef.trim().toUpperCase(), tit = st.vTitulo.trim();
+    const titH = tit ? (telao ? 130 : 160) : 0, refH = ref ? 90 : 0;
+    const caixaH = areaH - aspasH - refH - titH - 30;
+    let t = telao ? 92 : story ? 96 : 84, linhas: string[] = [];
+    for (; t > 26; t -= 2) {
+      ctx.font = "600 " + t + "px 'Cormorant Garamond'"; espac(ctx, 0);
+      linhas = quebrar(ctx, texto, larg);
+      if (linhas.length * t * 1.15 <= caixaH) break;
+    }
+    const lh = t * 1.15, blocoH = linhas.length * lh;
+    const y0 = areaY + Math.max(0, (areaH - (aspasH + 30 + blocoH + refH + titH)) / 2);
+    ctx.font = "700 " + aspas + "px 'Cormorant Garamond'"; ctx.fillStyle = T.ouro; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    ctx.fillText("“", mx - aspas * 0.12, y0 + aspas * 0.62);
+    let y = y0 + aspasH + 30 + t * 0.8;
+    ctx.font = "600 " + t + "px 'Cormorant Garamond'";
+    ctx.fillStyle = T.tinta;
+    for (const l of linhas) { ctx.fillText(l, mx, y); y += lh; }
+
+    y += 20;
+    if (ref) {
+      ctx.beginPath(); ctx.moveTo(mx, y); ctx.lineTo(mx + 90, y); ctx.lineWidth = 4; ctx.strokeStyle = T.ouro; ctx.stroke();
+      textoMisto(ctx, "*" + ref + "*", mx + 116, y, telao ? 34 : 36, T.tinta, "left", larg - 116);
+      y += 70;
+    }
+    if (tit) {
+      const ts = Math.min(caber(ctx, tit, "400", SCRIPT, larg, telao ? 120 : 130), 130);
+      cursiva(ctx, tit, mx, y + ts * 0.75, ts, T.ouro, "left", -0.04, false);
+    }
+    rodape(ctx, T, W, ft, fh, m, !story);
+  }
+
+  // Aniversariantes do mês: nome do mês gigante, "Parabéns" em cursiva e a lista em colunas
+  function layoutAnivMes(ctx: Ctx, T: Tema, fmt: Formato) {
+    const { w: W, h: H } = FORMATOS[fmt];
+    const telao = fmt === "telao", story = fmt === "story";
+    const m = telao ? 72 : 56, topo = story ? 190 : 44, seguro = story ? 200 : 0, fh = telao ? 120 : 118, ph = telao ? 70 : 74;
+    const mesNome = st.aMes ? MESES[+st.aMes.slice(5, 7) - 1] : "";
+    barraTopo(ctx, T, "FELIZ · ANIVERSÁRIO · " + (st.aMes ? st.aMes.slice(0, 4) : ""), m, topo, W - m * 2, ph);
+    let y = topo + ph + 36;
+    const tAlt = titulo(ctx, T, mesNome, m - 6, y, W - m * 2 + 12, telao ? 250 : 300);
+    if (st.aTitulo.trim()) {
+      const ts = telao ? 150 : 170;
+      cursiva(ctx, st.aTitulo.trim(), W - m, y + tAlt + ts * 0.4, ts, T.ouro, "right", -0.06, false);
+    }
+    y += tAlt + (telao ? 110 : 140);
+    const ft = H - seguro - fh, areaH = ft - y - 30;
+
+    const itens = st.aLista.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+      const mm = l.match(/^(\d{1,2})\s*[-–—.:/]?\s*(.+)$/);
+      return mm ? { dia: mm[1].padStart(2, "0"), nome: mm[2].trim() } : { dia: "", nome: l };
+    });
+    if (!itens.length) {
+      ctx.font = "500 34px Montserrat"; ctx.fillStyle = T.tinta; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("Toque em “Puxar do cadastro” ou digite a lista.", W / 2, y + areaH / 2);
+      rodape(ctx, T, W, ft, fh, m, !story); return;
+    }
+    // colunas: até 6 nomes por coluna (8 no story); no telão até 3 colunas
+    const porColIdeal = story ? 8 : telao ? 5 : 6;
+    const cols = Math.min(telao ? 3 : 2, Math.max(1, Math.ceil(itens.length / porColIdeal)));
+    const t = Math.max(16, Math.min(telao ? 44 : 46, Math.floor(areaH / Math.ceil(itens.length / cols) / 1.7)));
+    const porCol = Math.ceil(itens.length / cols), lh = Math.min(t * 1.7, areaH / porCol);
+    const colW = (W - m * 2 - (cols - 1) * 40) / cols;
+    const pillW = t * 2.1, pillH = t * 1.25;
+    itens.forEach((it, i) => {
+      const c = Math.floor(i / porCol), r = i % porCol;
+      const x = m + c * (colW + 40), yy = y + r * lh;
+      if (it.dia) {
+        contorno(ctx, x, yy, pillW, pillH, pillH * 0.3, T.tinta, 2);
+        ctx.font = "600 " + Math.round(t * 0.75) + "px Montserrat"; espac(ctx, 0);
+        ctx.fillStyle = T.tinta; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(it.dia, x + pillW / 2, yy + pillH / 2 + 1);
+      }
+      const nx = x + pillW + t * 0.5, maxW = colW - pillW - t * 0.5;
+      let ts = t;
+      ctx.font = "600 " + ts + "px Montserrat"; espac(ctx, -0.01 * ts);
+      while (ctx.measureText(it.nome).width > maxW && ts > 14) { ts--; ctx.font = "600 " + ts + "px Montserrat"; }
+      ctx.fillStyle = T.tinta; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+      ctx.fillText(it.nome, nx, yy + pillH / 2 + 1);
+      espac(ctx, 0);
+    });
+    rodape(ctx, T, W, ft, fh, m, !story);
+  }
+
+  function render(ctx: Ctx, fmt: Formato) {
+    const { w: W, h: H } = FORMATOS[fmt], T = TEMAS[st.tema] || TEMAS.claro;
+    ctx.canvas.width = W; ctx.canvas.height = H;
+    ctx.fillStyle = T.fundo; ctx.fillRect(0, 0, W, H);
+    if (st.tipo === "versiculo") layoutVersiculo(ctx, T, fmt);
+    else if (st.tipo === "aniv-mes") layoutAnivMes(ctx, T, fmt);
+    else if (st.tipo === "aniv-pessoa") layoutFoto(ctx, T, fmt, { topo: st.aTopo, titulo: st.aTitulo, data: st.aDia, horarios: "", palavra: st.aNome, preletor: "" });
+    else layoutFoto(ctx, T, fmt, st);
+    if (st.granulado) {
+      ctx.save(); ctx.globalAlpha = st.tema === "escuro" ? 0.05 : 0.07; ctx.globalCompositeOperation = "overlay";
+      ctx.fillStyle = ctx.createPattern(texturaGrao(), "repeat")!; ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+  }
+
+  let pedido = 0;
+  const desenhar = () => { cancelAnimationFrame(pedido); pedido = requestAnimationFrame(() => render(canvas.getContext("2d")!, st.formato)); };
+
+  /* ----- formulário ----- */
+  function preencher() {
+    for (const el of Array.from(form.elements) as HTMLInputElement[]) {
+      if (!el.name || !(el.name in st) || el.type === "file") continue;
+      const v = st[el.name as Chave];
+      if (el.type === "checkbox") el.checked = !!v; else el.value = v == null ? "" : String(v);
+    }
+    $$("[data-so]").forEach((x) => { x.hidden = !x.dataset.so!.split(" ").includes(st.tipo); });
+    $$("[data-grupo]").forEach((g) => g.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(st[g.dataset.grupo as Chave] === b.dataset.v))));
+    $$("[data-modelo]").forEach((b) => b.setAttribute("aria-pressed", String(st.modelo === b.dataset.modelo)));
+    $$("[data-cri-fotos] button").forEach((b) => b.setAttribute("aria-pressed", String(st.foto === b.dataset.v)));
+    desenhar();
+  }
+  function fotoPronta(nome: string | null) {
+    st.foto = nome; salvar();
+    $$("[data-cri-fotos] button").forEach((b) => b.setAttribute("aria-pressed", String(nome === b.dataset.v)));
+    if (!nome) { img.foto = null; desenhar(); return; }
+    carregar(FOTOS[nome] || FOTOS.louvor).then((i) => { img.foto = i; desenhar(); }).catch(() => {});
+  }
+  function aplicarModelo(id: string) {
+    const m = MODELOS[id];
+    const campos = typeof m.campos === "function" ? m.campos() : m.campos;
+    st = { ...st, ...campos, tipo: m.tipo, modelo: id };
+    salvar(); preencher();
+    if ("foto" in campos) fotoPronta(campos.foto ?? null);
+    if (m.tipo === "versiculo") puxarDevocional(true);
+    if (m.tipo === "aniv-mes" && !st.aLista.trim()) puxarAniversariantes(true);
+  }
+
+  form.addEventListener("submit", (e) => e.preventDefault());
+  form.addEventListener("input", (e) => {
+    const el = e.target as HTMLInputElement;
+    if (!el.name || el.type === "file") return;
+    (st as Record<string, unknown>)[el.name] = el.type === "checkbox" ? el.checked : el.value;
+    salvar(); desenhar();
+  });
+  form.addEventListener("change", (e) => {
+    const el = e.target as HTMLInputElement;
+    if (el.name === "vDia") puxarDevocional(false);
+    if (el.name === "aMes") puxarAniversariantes(false);
+  });
+  sec.addEventListener("click", (e) => {
+    const alvo = e.target as HTMLElement;
+    const mb = alvo.closest<HTMLElement>("[data-modelo]");
+    if (mb) { aplicarModelo(mb.dataset.modelo!); return; }
+    const fb = alvo.closest<HTMLElement>("[data-cri-fotos] button");
+    if (fb) { fotoPronta(fb.dataset.v!); return; }
+    const gb = alvo.closest<HTMLElement>("[data-grupo] button");
+    if (gb) { (st as Record<string, unknown>)[gb.closest<HTMLElement>("[data-grupo]")!.dataset.grupo!] = gb.dataset.v; salvar(); preencher(); }
+  });
+  const lerArquivo = (input: HTMLInputElement, cb: (i: HTMLImageElement) => void) => input.addEventListener("change", () => {
+    const f = input.files && input.files[0]; if (!f) return;
+    carregar(URL.createObjectURL(f)).then(cb).catch(() => alert("Não consegui abrir essa imagem. Tente um JPG ou PNG."));
+  });
+  lerArquivo($("[data-cri-foto]"), (i) => { img.foto = i; st.foto = null; salvar(); preencher(); });
+  lerArquivo($("[data-cri-pessoa]"), (i) => { img.pessoa = i; $("[data-cri-ctrl-pessoa]").hidden = false; $("[data-cri-tirar]").hidden = false; desenhar(); });
+  $("[data-cri-tirar]").addEventListener("click", () => {
+    img.pessoa = null; $<HTMLInputElement>("[data-cri-pessoa]").value = "";
+    $("[data-cri-ctrl-pessoa]").hidden = true; $("[data-cri-tirar]").hidden = true; desenhar();
+  });
+
+  /* ----- dados do banco ----- */
+  async function puxarDevocional(soSeVazio: boolean) {
+    if (soSeVazio && st.vTexto.trim()) return;
+    const msg = $("[data-cri-dev-msg]"), dia = st.vDia || hojeISO();
+    msg.textContent = "Buscando o Graça Diária de " + dataCurta(dia) + "...";
+    type Dev = { titulo?: string; versiculo?: string; versiculo_ref?: string; data?: string } | null;
+    let dev: Dev = null;
+    try { dev = (await api("/admin/criativos/devocional?data=" + dia)).devocional as Dev; }
+    catch {
+      // painel ainda sem a rota nova: usa o devocional publicado (só até hoje)
+      try { const j = await (await fetch(apiPublica + "/?acao=devocional&data=" + dia)).json(); dev = j.devocional && j.devocional.data === dia ? j.devocional : null; } catch { dev = null; }
+    }
+    if (!dev) { msg.textContent = "Não há Graça Diária agendado para " + dataCurta(dia) + ". Digite o versículo abaixo."; return; }
+    st.vTexto = (dev.versiculo || "").trim(); st.vRef = dev.versiculo_ref || ""; st.vTitulo = dev.titulo || "";
+    msg.textContent = "Puxado do Graça Diária: " + (dev.titulo || dataCurta(dia)) + ".";
+    salvar(); preencher();
+  }
+  async function puxarAniversariantes(silencioso: boolean) {
+    const msg = $("[data-cri-aniv-msg]"), mes = st.aMes || hojeISO().slice(0, 7);
+    msg.textContent = "Buscando aniversariantes de " + MESES[+mes.slice(5, 7) - 1] + "...";
+    try {
+      const linhas = (await api("/admin/criativos/aniversariantes?mes=" + mes)).linhas as { nome: string; dia: number }[];
+      st.aLista = linhas.map((l) => String(l.dia).padStart(2, "0") + " - " + l.nome).join("\n");
+      msg.textContent = linhas.length ? linhas.length + " aniversariante(s) do cadastro de pessoas." : "Ninguém do cadastro faz aniversário nesse mês.";
+      salvar(); preencher();
+    } catch {
+      msg.textContent = silencioso ? "" : "Não consegui puxar do cadastro agora. Digite a lista abaixo.";
+    }
+  }
+  $("[data-cri-dev]").addEventListener("click", () => puxarDevocional(false));
+  $("[data-cri-aniv]").addEventListener("click", () => puxarAniversariantes(false));
+
+  /* ----- baixar ----- */
+  const nomeArquivo = (fmt: Formato) => {
+    const base = st.tipo === "versiculo" ? "versiculo-" + st.vDia : st.tipo === "aniv-mes" ? "aniversariantes-" + st.aMes : st.tipo === "aniv-pessoa" ? "aniversario-" + st.aNome : st.titulo;
+    return "arte-" + (base || "graca-e-vida").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-") + "-" + fmt + ".png";
+  };
+  const baixar = (fmt: Formato) => new Promise<void>((ok) => {
+    const c = document.createElement("canvas"); render(c.getContext("2d")!, fmt);
+    c.toBlob((blob) => {
+      if (!blob) return ok();
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nomeArquivo(fmt);
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); ok();
+    }, "image/png");
+  });
+  $("[data-cri-baixar]").addEventListener("click", () => baixar(st.formato));
+  $("[data-cri-todos]").addEventListener("click", async () => {
+    for (const f of Object.keys(FORMATOS) as Formato[]) { await baixar(f); await new Promise((r) => setTimeout(r, 400)); }
+  });
+
+  /* ----- início: espera fontes e logos ----- */
+  preencher();
+  Promise.all([
+    ...["900 100px Montserrat", "800 30px Montserrat", "600 30px Montserrat", "500 30px Montserrat", "600 60px 'Cormorant Garamond'", "700 60px 'Cormorant Garamond'", "400 100px " + SCRIPT]
+      .map((f) => document.fonts.load(f)),
+    carregar("/img/logo.png").then((i) => { img.logoClaro = i; }),
+    carregar("/img/artes/logo-escuro.png").then((i) => { img.logoEscuro = i; }),
+  ].map((p) => p.catch(() => null))).then(() => {
+    fotoPronta(st.foto);
+    if (st.tipo === "versiculo") puxarDevocional(true);
+  });
+}

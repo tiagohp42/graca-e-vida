@@ -2,6 +2,7 @@
    cada endereço mostra só o seu menu. Cadastros, eventos, usuários, pessoas e histórico vêm da API.
    Gerado em js/admin.js por `npm run build`. */
 import { createAuthClient, type VanillaBetterAuthClient } from "@neon/auth";
+import { iniciarCriativos } from "./criativos";
 
 type Config = { NEON_API_URL?: string; NEON_AUTH_URL?: string };
 const C: Config = (window as unknown as { CGV_CONFIG?: Config }).CGV_CONFIG || {};
@@ -37,14 +38,14 @@ const NIVEL: Record<string, string> = {
 };
 const ABAS: Record<string, string> = {
   oracao: "Pedidos de oração", visitantes: "Visitantes", inscricoes: "Inscrições", pessoas: "Pessoas", jornada: "Jornada", celulas: "Células", escala: "Escala", financeiro: "Financeiro", aniversariantes: "Aniversariantes",
-  devocionais: "Graça Diária", eventos: "Eventos", avisos: "Recados da igreja", equipe: "Usuários", historico: "Histórico",
+  devocionais: "Graça Diária", eventos: "Eventos", avisos: "Recados da igreja", criativos: "Criativos", equipe: "Usuários", historico: "Histórico",
 };
 
 /* ---------- endereços: /equipe/<aba>/<id> e /gestao/<aba>/<id> (links diretos para notificações e app) ---------- */
 // Gestão da igreja (pessoas, famílias e, depois, escala, financeiro e relatórios) tem endereço e menu próprios
 const GESTAO = /^\/gestao(\/|$)/.test(location.pathname);
 const BASE = GESTAO ? "/gestao/" : "/equipe/";
-const SLUG: Record<string, string> = { oracao: "pedidos", visitantes: "visitantes", inscricoes: "inscricoes", pessoas: "pessoas", jornada: "jornada", celulas: "celulas", escala: "escala", financeiro: "financeiro", aniversariantes: "aniversariantes", eventos: "eventos", avisos: "avisos", devocionais: "graca-diaria", equipe: "usuarios", historico: "historico" };
+const SLUG: Record<string, string> = { oracao: "pedidos", visitantes: "visitantes", inscricoes: "inscricoes", pessoas: "pessoas", jornada: "jornada", celulas: "celulas", escala: "escala", financeiro: "financeiro", aniversariantes: "aniversariantes", eventos: "eventos", avisos: "avisos", criativos: "criativos", devocionais: "graca-diaria", equipe: "usuarios", historico: "historico" };
 const DO_SLUG: Record<string, string> = Object.fromEntries(Object.entries(SLUG).map(([k, v]) => [v, k]));
 function lerRota(): { aba?: string; id?: string } {
   const m = location.pathname.match(/\/(?:equipe|gestao)\/([a-z-]+)(?:\/(\d+))?/);
@@ -185,10 +186,11 @@ async function naConta(p: Res) {
 }
 
 /* ---------- abas ---------- */
+let criativosProntos = false; // o gerador de artes monta a tela uma vez só
 function abasPermitidas(): string[] {
   const p = eu!.perm;
   if (GESTAO) return [...(p.pessoas ? ["pessoas", "jornada", "celulas", "escala", "aniversariantes"] : []), ...(p.financeiro ? ["financeiro"] : [])];
-  return [...p.tabelas, ...(p.devocionais ? ["devocionais"] : []), ...(p.eventos ? ["eventos", "avisos"] : []), ...(p.usuarios ? ["equipe"] : []), "historico"];
+  return [...p.tabelas, ...(p.devocionais ? ["devocionais"] : []), ...(p.eventos ? ["eventos", "avisos", "criativos"] : []), ...(p.usuarios ? ["equipe"] : []), "historico"];
 }
 function montarAbas() {
   const lista = abasPermitidas();
@@ -230,6 +232,7 @@ function abrir(nova: string, id?: string, trocarUrl = false) {
   if (aba === "devocionais") { formDev.hidden = true; return carregarDevocionais(); }
   if (aba === "eventos") return carregarEventos();
   if (aba === "avisos") return carregarAvisos();
+  if (aba === "criativos") { if (!criativosProntos) { criativosProntos = true; iniciarCriativos($('[data-sec="criativos"]'), api, API); } return; }
   if (aba === "equipe") return carregarEquipe();
   if (aba === "historico") return carregarHistorico();
 }
