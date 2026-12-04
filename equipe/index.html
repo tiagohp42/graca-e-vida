@@ -370,6 +370,13 @@
     dialog.ficha .ficha-dados{grid-template-columns:1fr;gap:2px}
     dialog.ficha dd{margin-bottom:8px}
   }
+  .adm .fotos-banco{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:6px}
+  .adm .foto-banco{margin:0;display:flex;flex-direction:column;gap:8px;background:#faf5ea;border:1px solid var(--borda);border-radius:10px;padding:8px}
+  .adm .foto-banco img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:6px;display:block;background:#eee4d2}
+  .adm .foto-banco.deitada img{object-fit:contain;background:#17120D}
+  .adm .foto-banco figcaption{font-size:13px;line-height:1.4;color:var(--texto2)}
+  .adm .foto-banco .acoes{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
+  [data-fotos-temas] button[aria-pressed=true]{background:var(--preto);color:#fff}
 </style>
 </head>
 <body>
@@ -770,6 +777,15 @@
     </section>
 
     <!-- Equipe e permissões (só super admin) -->
+    <section class="equipe" data-sec="fotos" hidden>
+      <div class="cartao">
+        <h2>Banco de fotos</h2>
+        <p class="msg">Fotos dos cultos para as artes, posts e stories. Toque em <b>Baixar</b> para salvar no celular ou no computador.</p>
+        <div class="abas" data-fotos-temas></div>
+        <div class="fotos-banco" data-fotos></div>
+      </div>
+    </section>
+
     <section class="equipe" data-sec="equipe" hidden>
       <div class="cartao">
         <h2>Criar usuário</h2>

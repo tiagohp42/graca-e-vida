@@ -37,14 +37,14 @@ const NIVEL: Record<string, string> = {
 };
 const ABAS: Record<string, string> = {
   oracao: "Pedidos de oração", visitantes: "Visitantes", inscricoes: "Inscrições", pessoas: "Pessoas", jornada: "Jornada", celulas: "Células", escala: "Escala", financeiro: "Financeiro", aniversariantes: "Aniversariantes",
-  devocionais: "Graça Diária", eventos: "Eventos", avisos: "Recados da igreja", equipe: "Usuários", historico: "Histórico",
+  devocionais: "Graça Diária", eventos: "Eventos", avisos: "Recados da igreja", fotos: "Banco de fotos", equipe: "Usuários", historico: "Histórico",
 };
 
 /* ---------- endereços: /equipe/<aba>/<id> e /gestao/<aba>/<id> (links diretos para notificações e app) ---------- */
 // Gestão da igreja (pessoas, famílias e, depois, escala, financeiro e relatórios) tem endereço e menu próprios
 const GESTAO = /^\/gestao(\/|$)/.test(location.pathname);
 const BASE = GESTAO ? "/gestao/" : "/equipe/";
-const SLUG: Record<string, string> = { oracao: "pedidos", visitantes: "visitantes", inscricoes: "inscricoes", pessoas: "pessoas", jornada: "jornada", celulas: "celulas", escala: "escala", financeiro: "financeiro", aniversariantes: "aniversariantes", eventos: "eventos", avisos: "avisos", devocionais: "graca-diaria", equipe: "usuarios", historico: "historico" };
+const SLUG: Record<string, string> = { oracao: "pedidos", visitantes: "visitantes", inscricoes: "inscricoes", pessoas: "pessoas", jornada: "jornada", celulas: "celulas", escala: "escala", financeiro: "financeiro", aniversariantes: "aniversariantes", eventos: "eventos", avisos: "avisos", fotos: "fotos", devocionais: "graca-diaria", equipe: "usuarios", historico: "historico" };
 const DO_SLUG: Record<string, string> = Object.fromEntries(Object.entries(SLUG).map(([k, v]) => [v, k]));
 function lerRota(): { aba?: string; id?: string } {
   const m = location.pathname.match(/\/(?:equipe|gestao)\/([a-z-]+)(?:\/(\d+))?/);
@@ -188,7 +188,7 @@ async function naConta(p: Res) {
 function abasPermitidas(): string[] {
   const p = eu!.perm;
   if (GESTAO) return [...(p.pessoas ? ["pessoas", "jornada", "celulas", "escala", "aniversariantes"] : []), ...(p.financeiro ? ["financeiro"] : [])];
-  return [...p.tabelas, ...(p.devocionais ? ["devocionais"] : []), ...(p.eventos ? ["eventos", "avisos"] : []), ...(p.usuarios ? ["equipe"] : []), "historico"];
+  return [...p.tabelas, ...(p.devocionais ? ["devocionais"] : []), ...(p.eventos ? ["eventos", "avisos", "fotos"] : []), ...(p.usuarios ? ["equipe"] : []), "historico"];
 }
 function montarAbas() {
   const lista = abasPermitidas();
@@ -230,6 +230,7 @@ function abrir(nova: string, id?: string, trocarUrl = false) {
   if (aba === "devocionais") { formDev.hidden = true; return carregarDevocionais(); }
   if (aba === "eventos") return carregarEventos();
   if (aba === "avisos") return carregarAvisos();
+  if (aba === "fotos") return carregarFotos();
   if (aba === "equipe") return carregarEquipe();
   if (aba === "historico") return carregarHistorico();
 }
@@ -2339,6 +2340,45 @@ type Aviso = { id: string; texto: string; botao_texto: string | null; botao_link
 const formAviso = $<HTMLFormElement>("[data-form-aviso]");
 let avisos: Aviso[] = [];
 const dataHora = (v: string) => { const [d, h] = v.split("T"); return d.split("-").reverse().join("/") + " " + h; };
+
+/* ---------- banco de fotos (equipe de mídia e criativos) ----------
+   As fotos ficam em /img/banco/. Para acrescentar: salve o .jpg lá e coloque uma linha aqui. */
+const FOTOS: { a: string; t: string; l: string; h?: boolean }[] = [
+  { a: "louvor-atos-2", t: "Louvor", l: "Ministra cantando, com “Como em Atos 2” no telão", h: true },
+  { a: "louvor-no-palco", t: "Louvor", l: "Ministra de verde e amarelo com a banda", h: true },
+  { a: "louvor-santa-ceia", t: "Louvor", l: "Ministro de braços abertos, com a mesa da Santa Ceia" },
+  { a: "adoracao-na-pista", t: "Louvor", l: "Irmão adorando de mão levantada, com bateria e banda" },
+  { a: "danca-e-banda", t: "Dança", l: "Bailarina diante da banda e da bandeira do Brasil", h: true },
+  { a: "danca-com-bandeiras", t: "Dança", l: "Dança com bandeiras de adoração azul e amarela" },
+  { a: "danca-alegria", t: "Dança", l: "Bailarina sorrindo, de vinho, diante do palco" },
+  { a: "danca-adoracao", t: "Dança", l: "Bailarina de mãos erguidas, com a ministra e o violão" },
+  { a: "santa-ceia-calice", t: "Santa Ceia", l: "Cálice da Ceia com 1 Coríntios 11.24 no telão" },
+  { a: "abraco", t: "Comunhão", l: "Abraço entre irmãos depois do culto" },
+];
+let temaFoto = "";
+function carregarFotos() {
+  const temas = [...new Set(FOTOS.map((f) => f.t))];
+  $("[data-fotos-temas]").innerHTML = ["", ...temas].map((t) =>
+    '<button class="btn btn-borda btn-sm" type="button" data-foto-tema="' + esc(t) + '" aria-pressed="' + (t === temaFoto) + '">' + (t ? esc(t) : "Todas") + "</button>").join("");
+  const lista = FOTOS.filter((f) => !temaFoto || f.t === temaFoto);
+  $("[data-fotos]").innerHTML = lista.map((f) => {
+    const src = "/img/banco/" + f.a + ".jpg";
+    return '<figure class="foto-banco' + (f.h ? " deitada" : "") + '"><a href="' + src + '" target="_blank" rel="noopener"><img src="' + src + '" alt="' + esc(f.l) +
+      '" loading="lazy" decoding="async"></a><figcaption><span class="tag">' + esc(f.t) + "</span> " + esc(f.l) + (f.h ? " · horizontal" : " · vertical") +
+      '</figcaption><div class="acoes"><a class="btn btn-preto btn-sm" href="' + src + '" download="graca-e-vida-' + f.a + '.jpg">Baixar</a>' +
+      '<button class="btn btn-borda btn-sm" type="button" data-foto-link="' + src + '">Copiar link</button></div></figure>';
+  }).join("");
+}
+$("[data-sec=fotos]").addEventListener("click", async (e) => {
+  const alvo = e.target as HTMLElement;
+  const t = alvo.closest<HTMLButtonElement>("[data-foto-tema]");
+  if (t) { temaFoto = t.dataset.fotoTema || ""; carregarFotos(); return; }
+  const b = alvo.closest<HTMLButtonElement>("[data-foto-link]");
+  if (!b) return;
+  try { await navigator.clipboard.writeText(location.origin + b.dataset.fotoLink); b.textContent = "Link copiado"; }
+  catch { b.textContent = "Não deu para copiar"; }
+  setTimeout(() => { b.textContent = "Copiar link"; }, 2000);
+});
 
 async function carregarAvisos() {
   try {
