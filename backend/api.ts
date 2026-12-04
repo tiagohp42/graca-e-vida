@@ -1100,6 +1100,27 @@ app.post("/admin/eventos/:id/excluir", podeEventos, async (c) => {
   return c.json({ ok: true });
 });
 
+/* ---------- criativos (gerador de artes da comunicação): só leitura ---------- */
+// Versículo do Graça Diária de um dia, inclusive os já agendados (para preparar a arte antes)
+app.get("/admin/criativos/devocional", podeEventos, async (c) => {
+  const dia = data(c.req.query("data")) || hojeBrasilia();
+  const { rows } = await pool.query(
+    `SELECT to_char(data, 'YYYY-MM-DD') AS data, titulo, versiculo_ref, versiculo, tema FROM devocionais
+     WHERE data = $1::date AND situacao = 'agendado' LIMIT 1`, [dia]);
+  return c.json({ ok: true, devocional: rows[0] || null });
+});
+// Aniversariantes de nascimento de um mês: só o nome curto e o dia (nada de contato, idade ou ano)
+app.get("/admin/criativos/aniversariantes", podeEventos, async (c) => {
+  const mes = (c.req.query("mes") || "").match(/^\d{4}-(0[1-9]|1[0-2])$/)?.[1];
+  if (!mes) return c.json({ ok: false, erro: "mes-invalido" }, 400);
+  const { rows } = await pool.query(
+    `SELECT COALESCE(NULLIF(como_chamar, ''), nome) AS nome, extract(day FROM nascimento)::int AS dia FROM pessoas
+     WHERE nascimento IS NOT NULL AND arquivado_em IS NULL AND situacao NOT IN ('falecido', 'transferido')
+       AND extract(month FROM nascimento) = $1::int
+     ORDER BY dia, lower(nome)`, [mes]);
+  return c.json({ ok: true, linhas: rows });
+});
+
 /* ---------- gestão: pessoas e famílias (Super e Admin) ----------
    Cada pessoa aparece uma vez só. Nada é apagado: a pessoa é arquivada. */
 const podePessoas = async (c: Context, next: () => Promise<void>) => {

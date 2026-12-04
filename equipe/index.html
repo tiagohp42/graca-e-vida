@@ -7,7 +7,7 @@
 <title>Painel do ministério · Comunidade Graça e Vida</title>
 <meta name="theme-color" content="#0B0907">
 <link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Montserrat:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,500;1,800&family=Mrs+Saint+Delafield&family=Caveat:wght@600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/site.css">
 <style>
   body{background:var(--creme);margin:0}
@@ -55,6 +55,34 @@
   .adm .aviso code{font-size:15px;font-weight:700;user-select:all}
   .adm img.mini{width:72px;height:48px;object-fit:cover;border-radius:6px;display:block}
   .adm [data-painel] > section[hidden]{display:none}
+  /* Criativos (gerador de artes) */
+  .cri{display:grid;grid-template-columns:380px 1fr;gap:20px;align-items:start}
+  @media (max-width:900px){.cri{grid-template-columns:1fr}.cri-palco{order:-1;position:static!important}}
+  .cri-painel{background:#fff;border:1px solid var(--borda);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+  .cri-painel > div:not(.cri-op){display:flex;flex-direction:column;gap:12px}
+  .cri-painel > div[hidden]{display:none}
+  .cri h3{font-family:var(--sans);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ouro-escuro);margin:6px 0 -4px}
+  .cri .campo{display:flex;flex-direction:column;gap:5px;min-width:0;font-size:13px;font-weight:600;color:var(--texto2)}
+  .cri .campo small{font-weight:400;color:var(--texto3);font-size:12px}
+  .cri .campo input:not([type=range]):not([type=file]),.cri .campo textarea{font:inherit;font-weight:400;font-size:15px;color:var(--texto);width:100%}
+  .cri .campo textarea{min-height:0}
+  .cri input[type=range]{width:100%;accent-color:#865F18}
+  .cri-dupla{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .cri-op{display:flex;gap:6px;flex-wrap:wrap}
+  .cri-op button:not(.btn){font:inherit;font-size:13px;font-weight:600;padding:8px 12px;border-radius:999px;border:1.5px solid var(--borda);background:#fff;cursor:pointer;color:var(--texto)}
+  .cri-op button:not(.btn)[aria-pressed=true]{background:var(--preto);border-color:var(--preto);color:#fff}
+  .cri-op.cri-fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:6px}
+  .cri-op.cri-fotos button:not(.btn){display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px;border-radius:10px;font-size:11px;line-height:1.15}
+  .cri-op.cri-fotos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;display:block;pointer-events:none}
+  .cri-op.cri-fotos span{pointer-events:none}
+  .cri-check{display:flex;align-items:center;gap:8px;font-size:14px}
+  .cri-palco{position:sticky;top:12px;display:flex;flex-direction:column;gap:10px}
+  .cri-barra{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+  .cri-tela{background:#E9E1D3;border:1px solid var(--borda);border-radius:12px;padding:16px;display:flex;justify-content:center}
+  .cri-tela canvas{display:block;max-width:100%;max-height:calc(100vh - 200px);width:auto;height:auto;box-shadow:0 14px 40px rgba(23,18,13,.18);border-radius:4px}
+  .cri .msg:empty{display:none}
+  /* O gerador precisa de mais largura que o resto do painel */
+  .adm:has(> [data-painel] > [data-sec="criativos"]:not([hidden])){max-width:1320px}
   /* Filtros */
   .adm .filtros{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;background:#fff;border:1px solid var(--borda);border-radius:12px;padding:14px;margin-bottom:12px}
   .adm .filtros .campo{display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -818,6 +846,9 @@
     </section>
 
     <!-- Histórico -->
+    <!-- Criativos: gerador de artes da comunicação (a tela é montada por src/criativos.ts) -->
+    <section data-sec="criativos" hidden></section>
+
     <section data-sec="historico" hidden>
       <div class="tabela" data-historico></div>
     </section>

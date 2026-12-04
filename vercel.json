@@ -34,7 +34,7 @@
       "headers": { "Location": "/gestao/pessoas$1" }
     },
     {
-      "src": "/equipe/(pedidos|visitantes|inscricoes|graca-diaria|eventos|avisos|fotos|usuarios|historico)(/[0-9]*)?/?",
+      "src": "/equipe/(pedidos|visitantes|inscricoes|graca-diaria|eventos|avisos|criativos|fotos|usuarios|historico)(/[0-9]*)?/?",
       "dest": "/equipe/index.html"
     },
     {
