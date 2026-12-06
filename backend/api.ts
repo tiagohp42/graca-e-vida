@@ -551,8 +551,11 @@ function agendaDoDia(iso: string, hora: number): Aviso[] {
   const dt = new Date(Date.UTC(a, m - 1, d)), dow = dt.getUTCDay();
   const diasNoMes = new Date(Date.UTC(a, m, 0)).getUTCDate();
   const out: Aviso[] = [];
+  const ceia = dow === 0 && d <= 7; // 1º domingo do mês: culto com Santa Ceia
   if (dow === 0) {
-    if (hora === 9) out.push({ id: "culto-manha", title: "⛪ Hoje tem culto!", body: "Culto de celebração às 19h. Te esperamos na Rua Independência, 259." });
+    if (hora === 9) out.push(ceia
+      ? { id: "culto-manha", title: "🍞 Hoje tem culto com Santa Ceia!", body: "Às 19h, celebramos juntos a Santa Ceia. Te esperamos na Rua Independência, 259." }
+      : { id: "culto-manha", title: "⛪ Hoje tem culto!", body: "Culto de celebração às 19h. Te esperamos na Rua Independência, 259." });
     if (hora === 15) out.push({ id: "culto-tarde", title: "🤝 Convide alguém para o culto de hoje", body: "Às 19h. Mande o link da Primeira vez para quem você quer ver lá.", url: "/primeira-vez/" });
     if (hora === 18) out.push({ id: "culto-1h", title: "⏰ Falta 1 hora para o culto", body: "Às 19h, na Rua Independência, 259. Não pode vir? Assista ao vivo no site.", url: "/ao-vivo/" });
   }
@@ -561,6 +564,8 @@ function agendaDoDia(iso: string, hora: number): Aviso[] {
     if (hora === 15) out.push({ id: "oracao-tarde", title: "🙏 Hoje à noite tem oração", body: "Às 20h. Traga seus pedidos, e quem precisa de oração também.", url: "/oracao/" });
     if (hora === 19) out.push({ id: "oracao-1h", title: "⏰ Falta 1 hora para a oração", body: "Às 20h, aqui na igreja. Te esperamos!" });
   }
+  // Sábado antes do 1º domingo: aviso da Santa Ceia de amanhã (às 19h, ou no disparo extra da noite)
+  if (hora >= 19 && dow === 6 && d <= 6) out.push({ id: "ceia-vespera", title: "🍞 Amanhã é dia de Santa Ceia", body: "No culto de celebração, às 19h. Venha celebrar com a gente!" });
   if (hora === 15 && dow === 3 && d >= 8 && d <= 14) out.push({ id: "macrocelula", title: "🍲 Hoje tem Macrocélula", body: "Às 20h, aqui na igreja. Não esqueça de levar um prato de alimento!" });
   if (hora === 15 && dow === 6 && d + 7 > diasNoMes) out.push({ id: "arena", title: "🔥 Hoje tem Arena UFC", body: "Culto de jovens às 20h. Chama a galera!" });
   return out;
