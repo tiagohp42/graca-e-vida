@@ -14,6 +14,8 @@
  * Admin (Authorization: Bearer <JWT do Neon Auth>; dono em SUPER_ADMIN_IDS ou membro ativo da tabela equipe).
  * O que cada nível pode fazer está em NIVEIS.
  *   GET  /admin/eu, /admin/historico
+ *   POST /visita                   contador de visitas (público, sem identificar ninguém)
+ *   Visitas (Super e Admin): GET /admin/visitas
  *   Notificações (só super): GET /admin/notificacoes · POST /admin/notificacoes, /admin/notificacoes/:id/cancelar
  *   GET  /admin/equipe · POST /admin/convites, /admin/convites/:id/revogar,
  *        /admin/equipe/adicionar, /admin/equipe/acao                       (só super)
@@ -422,6 +424,23 @@ app.get("/", async (c) => {
   return c.json({ ok: false, erro: "acao-desconhecida" }, 400);
 });
 
+/* Contador de visitas: só números por dia e página. Nada de IP, cookie ou identificador.
+   O navegador diz apenas a página, se é a primeira página do dia neste aparelho e se veio pelo app instalado. */
+const PAGINAS_VISITA = ["inicio", "primeira", "eventos", "aovivo", "devocional", "oracao", "contribua", "missoes", "missoes-contribua",
+  "historia", "downloads", "escala", "projeto-de-vida"];
+app.post("/visita", async (c) => {
+  if (/bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|headless/i.test(c.req.header("user-agent") || "")) return c.json({ ok: true });
+  let d: Record<string, unknown> = {};
+  try { d = JSON.parse(await c.req.text()); } catch { return c.json({ ok: false }, 400); }
+  const pagina = PAGINAS_VISITA.includes(String(d.pagina)) ? String(d.pagina) : "outra";
+  await pool.query(
+    `INSERT INTO visitas_dia (data, pagina, visualizacoes, visitantes, pelo_app) VALUES (${HOJE_SP}, $1, 1, $2, $3)
+     ON CONFLICT (data, pagina) DO UPDATE SET visualizacoes = visitas_dia.visualizacoes + 1,
+       visitantes = visitas_dia.visitantes + EXCLUDED.visitantes, pelo_app = visitas_dia.pelo_app + EXCLUDED.pelo_app`,
+    [pagina, d.novo === true ? 1 : 0, d.app === true ? 1 : 0]);
+  return c.json({ ok: true });
+});
+
 app.post("/", async (c) => {
   let d: Record<string, unknown>;
   try { d = JSON.parse(await c.req.text()); } catch { return c.json({ ok: false, erro: "dados-invalidos" }, 400); }
@@ -705,6 +724,24 @@ app.get("/admin/historico", async (c) => {
     ? await pool.query("SELECT quando, email, acao, alvo, detalhes FROM atividades ORDER BY quando DESC LIMIT 300")
     : await pool.query("SELECT quando, email, acao, alvo, detalhes FROM atividades WHERE user_id = $1 ORDER BY quando DESC LIMIT 300", [a.id]);
   return c.json({ ok: true, linhas: rows });
+});
+
+/* ---------- visitas do site (Super e Admin) ---------- */
+app.get("/admin/visitas", async (c) => {
+  const a = quem(c);
+  if (!(a.super || a.nivel === "admin")) return c.json({ ok: false, erro: "sem-permissao" }, 403);
+  const { rows: dias } = await pool.query(
+    `SELECT to_char(d, 'YYYY-MM-DD') AS data, COALESCE(sum(v.visitantes), 0)::int AS visitantes,
+       COALESCE(sum(v.visualizacoes), 0)::int AS visualizacoes, COALESCE(sum(v.pelo_app), 0)::int AS pelo_app
+     FROM generate_series(${HOJE_SP} - 29, ${HOJE_SP}, interval '1 day') d
+     LEFT JOIN visitas_dia v ON v.data = d::date GROUP BY d ORDER BY d`);
+  const { rows: paginas } = await pool.query(
+    `SELECT pagina, sum(visualizacoes)::int AS visualizacoes, sum(visitantes)::int AS visitantes
+     FROM visitas_dia WHERE data > ${HOJE_SP} - 30 GROUP BY pagina ORDER BY 2 DESC`);
+  const { rows: [total] } = await pool.query(
+    `SELECT COALESCE(sum(visitantes), 0)::int AS visitantes, COALESCE(sum(visualizacoes), 0)::int AS visualizacoes,
+       to_char(min(data), 'YYYY-MM-DD') AS desde FROM visitas_dia`);
+  return c.json({ ok: true, dias, paginas, total });
 });
 
 /* ---------- notificações no app (só super) ---------- */

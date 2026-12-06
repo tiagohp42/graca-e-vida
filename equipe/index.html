@@ -398,6 +398,16 @@
     dialog.ficha .ficha-dados{grid-template-columns:1fr;gap:2px}
     dialog.ficha dd{margin-bottom:8px}
   }
+  .adm .vis-resumo{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:8px}
+  .adm .vis-num{padding:14px 16px;border-radius:14px;background:#F3EFE8}
+  .adm .vis-num small{display:block;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#6b645c}
+  .adm .vis-num b{display:block;font-size:34px;line-height:1.1;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+  .adm .vis-num span{font-size:13px;color:#4a4540}
+  .adm .vis-grafico{display:flex;align-items:flex-end;gap:3px;height:150px;padding:8px 0 22px;border-bottom:1px solid #e2dbd0}
+  .adm .vis-dia{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;position:relative;min-width:0}
+  .adm .vis-dia i{display:block;min-height:2px;border-radius:4px 4px 0 0;background:#2b2724}
+  .adm .vis-dia.dom i{background:#C9A24A}
+  .adm .vis-dia small{position:absolute;bottom:-20px;left:50%;transform:translateX(-50%);font-size:10px;color:#6b645c;white-space:nowrap}
   .adm .push-prev{display:flex;gap:12px;align-items:flex-start;max-width:420px;margin:14px 0 4px;padding:12px 14px;border-radius:16px;background:#F3EFE8;box-shadow:0 1px 3px rgba(0,0,0,.12)}
   .adm .push-prev img{border-radius:9px;flex:none}
   .adm .push-prev b{display:block;font-size:15px;line-height:1.3}
@@ -816,6 +826,18 @@
         <div class="abas" data-fotos-temas></div>
         <div class="fotos-banco" data-fotos></div>
       </div>
+    </section>
+
+    <section class="equipe" data-sec="visitas" hidden>
+      <div class="cartao">
+        <h2>Visitas do site</h2>
+        <p class="msg">Quantas pessoas abriram o site e o app. Cada aparelho conta uma vez por dia. O site não guarda IP, cookie nem nada que identifique alguém.</p>
+        <div class="vis-resumo" data-vis-resumo></div>
+        <p class="lbl" style="margin-top:18px">Pessoas por dia <span class="opc">(últimos 30 dias; os domingos em dourado)</span></p>
+        <div class="vis-grafico" data-vis-grafico></div>
+        <p class="msg" data-vis-desde></p>
+      </div>
+      <div class="cartao"><h2>Páginas mais vistas <span class="opc">(30 dias)</span></h2><div class="tabela" data-vis-paginas></div></div>
     </section>
 
     <section class="equipe" data-sec="notificacoes" hidden>

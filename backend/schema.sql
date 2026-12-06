@@ -654,3 +654,13 @@ CREATE TABLE IF NOT EXISTS push_avisos (
 );
 CREATE INDEX IF NOT EXISTS push_avisos_fila ON push_avisos (enviar_em) WHERE situacao = 'agendado';
 
+
+-- Contador de visitas (sem identificar ninguém). Ver backend/migracoes/0013_visitas.sql
+CREATE TABLE IF NOT EXISTS visitas_dia (
+  data          date NOT NULL,
+  pagina        text NOT NULL,
+  visualizacoes int NOT NULL DEFAULT 0,  -- páginas abertas
+  visitantes    int NOT NULL DEFAULT 0,  -- aparelhos diferentes no dia (contado na primeira página do dia)
+  pelo_app      int NOT NULL DEFAULT 0,  -- páginas abertas pelo app instalado
+  PRIMARY KEY (data, pagina)
+);

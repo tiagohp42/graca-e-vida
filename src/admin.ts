@@ -38,14 +38,14 @@ const NIVEL: Record<string, string> = {
 };
 const ABAS: Record<string, string> = {
   oracao: "Pedidos de oração", visitantes: "Visitantes", inscricoes: "Inscrições", pessoas: "Pessoas", jornada: "Jornada", celulas: "Células", escala: "Escala", financeiro: "Financeiro", aniversariantes: "Aniversariantes",
-  devocionais: "Graça Diária", eventos: "Eventos", avisos: "Recados da igreja", criativos: "Criativos", fotos: "Banco de fotos", notificacoes: "Notificações", equipe: "Usuários", historico: "Histórico",
+  devocionais: "Graça Diária", eventos: "Eventos", avisos: "Recados da igreja", criativos: "Criativos", fotos: "Banco de fotos", notificacoes: "Notificações", visitas: "Visitas do site", equipe: "Usuários", historico: "Histórico",
 };
 
 /* ---------- endereços: /equipe/<aba>/<id> e /gestao/<aba>/<id> (links diretos para notificações e app) ---------- */
 // Gestão da igreja (pessoas, famílias e, depois, escala, financeiro e relatórios) tem endereço e menu próprios
 const GESTAO = /^\/gestao(\/|$)/.test(location.pathname);
 const BASE = GESTAO ? "/gestao/" : "/equipe/";
-const SLUG: Record<string, string> = { oracao: "pedidos", visitantes: "visitantes", inscricoes: "inscricoes", pessoas: "pessoas", jornada: "jornada", celulas: "celulas", escala: "escala", financeiro: "financeiro", aniversariantes: "aniversariantes", eventos: "eventos", avisos: "avisos", criativos: "criativos", fotos: "fotos", notificacoes: "notificacoes", devocionais: "graca-diaria", equipe: "usuarios", historico: "historico" };
+const SLUG: Record<string, string> = { oracao: "pedidos", visitantes: "visitantes", inscricoes: "inscricoes", pessoas: "pessoas", jornada: "jornada", celulas: "celulas", escala: "escala", financeiro: "financeiro", aniversariantes: "aniversariantes", eventos: "eventos", avisos: "avisos", criativos: "criativos", fotos: "fotos", notificacoes: "notificacoes", visitas: "visitas", devocionais: "graca-diaria", equipe: "usuarios", historico: "historico" };
 const DO_SLUG: Record<string, string> = Object.fromEntries(Object.entries(SLUG).map(([k, v]) => [v, k]));
 function lerRota(): { aba?: string; id?: string } {
   const m = location.pathname.match(/\/(?:equipe|gestao)\/([a-z-]+)(?:\/(\d+))?/);
@@ -190,7 +190,7 @@ let criativosProntos = false; // o gerador de artes monta a tela uma vez só
 function abasPermitidas(): string[] {
   const p = eu!.perm;
   if (GESTAO) return [...(p.pessoas ? ["pessoas", "jornada", "celulas", "escala", "aniversariantes"] : []), ...(p.financeiro ? ["financeiro"] : [])];
-  return [...p.tabelas, ...(p.devocionais ? ["devocionais"] : []), ...(p.eventos ? ["eventos", "avisos", "criativos", "fotos"] : []), ...(p.usuarios ? ["notificacoes", "equipe"] : []), "historico"];
+  return [...p.tabelas, ...(p.devocionais ? ["devocionais"] : []), ...(p.eventos ? ["eventos", "avisos", "criativos", "fotos"] : []), ...(eu!.super || eu!.nivel === "admin" ? ["visitas"] : []), ...(p.usuarios ? ["notificacoes", "equipe"] : []), "historico"];
 }
 function montarAbas() {
   const lista = abasPermitidas();
@@ -235,6 +235,7 @@ function abrir(nova: string, id?: string, trocarUrl = false) {
   if (aba === "criativos") { if (!criativosProntos) { criativosProntos = true; iniciarCriativos($('[data-sec="criativos"]'), api, API); } return; }
   if (aba === "fotos") return carregarFotos();
   if (aba === "notificacoes") return carregarNotificacoes();
+  if (aba === "visitas") return carregarVisitas();
   if (aba === "equipe") return carregarEquipe();
   if (aba === "historico") return carregarHistorico();
 }
@@ -2444,6 +2445,42 @@ $("[data-lista-avisos]").addEventListener("click", async (e) => {
     await carregarAvisos();
   }
 });
+
+/* ---------- visitas do site (Super e Admin) ----------
+   Só números por dia e página: o site não guarda IP, cookie nem nada que identifique alguém. */
+const NOME_PAGINA: Record<string, string> = {
+  inicio: "Início", primeira: "Primeira vez", eventos: "Eventos", aovivo: "Ao vivo", devocional: "Graça Diária", oracao: "Mural de oração",
+  contribua: "Semear", missoes: "Missões", "missoes-contribua": "Missões · contribuir", historia: "Nossa caminhada", downloads: "Materiais das células",
+  escala: "Escala", "projeto-de-vida": "Projeto de Vida", outra: "Outras páginas",
+};
+async function carregarVisitas() {
+  try {
+    const j = await api("/admin/visitas");
+    const dias = j.dias as { data: string; visitantes: number; visualizacoes: number; pelo_app: number }[];
+    const soma = (n: number, k: "visitantes" | "visualizacoes" | "pelo_app") => dias.slice(-n).reduce((s, d) => s + d[k], 0);
+    const num = (n: number) => n.toLocaleString("pt-BR");
+    const bloco = (rot: string, n: number) =>
+      '<div class="vis-num"><small>' + rot + "</small><b>" + num(soma(n, "visitantes")) + "</b><span>" + (soma(n, "visitantes") === 1 ? "pessoa" : "pessoas") + " · " + num(soma(n, "visualizacoes")) + " páginas</span></div>";
+    const app30 = soma(30, "pelo_app"), pag30 = soma(30, "visualizacoes");
+    $("[data-vis-resumo]").innerHTML = bloco("Hoje", 1) + bloco("Últimos 7 dias", 7) + bloco("Últimos 30 dias", 30) +
+      '<div class="vis-num"><small>Pelo app instalado</small><b>' + (pag30 ? Math.round((app30 / pag30) * 100) : 0) + "%</b><span>das páginas em 30 dias</span></div>";
+    const max = Math.max(1, ...dias.map((d) => d.visitantes));
+    $("[data-vis-grafico]").innerHTML = dias.map((d) => {
+      const [, m, dd] = d.data.split("-");
+      const dom = new Date(d.data + "T12:00").getDay() === 0;
+      return '<div class="vis-dia' + (dom ? " dom" : "") + '" title="' + dd + "/" + m + ": " + d.visitantes + " pessoas, " + d.visualizacoes + ' páginas"><i style="height:' +
+        Math.round((d.visitantes / max) * 100) + '%"></i><small>' + (dom || d === dias[dias.length - 1] ? dd + "/" + m : "") + "</small></div>";
+    }).join("");
+    const pags = j.paginas as { pagina: string; visualizacoes: number; visitantes: number }[];
+    $("[data-vis-paginas]").innerHTML = pags.length === 0 ? vazio("Ainda não há visitas contadas.") :
+      '<table class="cartoes"><thead><tr><th>Página</th><th>Páginas abertas</th><th>Entraram por ela</th></tr></thead><tbody>' +
+      pags.map((p) => '<tr><td data-rotulo="Página"><b>' + esc(NOME_PAGINA[p.pagina] || p.pagina) + '</b></td><td data-rotulo="Páginas abertas">' + num(p.visualizacoes) +
+        '</td><td data-rotulo="Entraram por ela">' + num(p.visitantes) + "</td></tr>").join("") + "</tbody></table>";
+    $("[data-vis-desde]").textContent = j.total.desde
+      ? "Contando desde " + j.total.desde.split("-").reverse().join("/") + ": " + num(j.total.visitantes) + " visitas de pessoas e " + num(j.total.visualizacoes) + " páginas abertas no total."
+      : "O contador começa a somar a partir de agora.";
+  } catch { status.textContent = "Não conseguimos carregar as visitas agora."; }
+}
 
 /* ---------- notificações no app (só super) ----------
    Vão para todos os aparelhos que aceitaram receber avisos. Nada de nomes nem dados pessoais no texto. */

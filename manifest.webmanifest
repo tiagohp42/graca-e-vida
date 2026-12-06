@@ -19,7 +19,7 @@
   ],
   "shortcuts": [
     { "name": "Graça Diária", "short_name": "Graça Diária", "url": "/devocional/", "icons": [{ "src": "/img/app/icone-192.png", "sizes": "192x192" }] },
-    { "name": "Pedido de oração", "short_name": "Oração", "url": "/oracao/", "icons": [{ "src": "/img/app/icone-192.png", "sizes": "192x192" }] },
+    { "name": "Mural de oração", "short_name": "Mural de oração", "url": "/oracao/", "icons": [{ "src": "/img/app/icone-192.png", "sizes": "192x192" }] },
     { "name": "Agenda e eventos", "short_name": "Agenda", "url": "/eventos/", "icons": [{ "src": "/img/app/icone-192.png", "sizes": "192x192" }] },
     { "name": "Contribua", "short_name": "Contribua", "url": "/contribua/", "icons": [{ "src": "/img/app/icone-192.png", "sizes": "192x192" }] }
   ]

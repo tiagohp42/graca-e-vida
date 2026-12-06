@@ -1185,7 +1185,19 @@
     });
   }
 
+  /* ---------- Contador de visitas (sem cookie e sem identificar ninguém) ----------
+     Manda só a página, se é a primeira página do dia neste aparelho e se veio pelo app instalado. */
+  function contarVisita() {
+    if (!temApi || !navigator.sendBeacon) return;
+    var d = new Date(), hoje = d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(), novo = false;
+    try { novo = localStorage.getItem("cgv-visita") !== hoje; localStorage.setItem("cgv-visita", hoje); } catch (e) {}
+    var app = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+    var corpo = JSON.stringify({ pagina: document.body.getAttribute("data-pagina") || "outra", novo: novo, app: !!app });
+    navigator.sendBeacon(API + "/visita", new Blob([corpo], { type: "text/plain" }));
+  }
+
   comum();
+  try { contarVisita(); } catch (e) { /* o contador nunca pode quebrar o site */ }
   try { app(); } catch (e) { /* o app é um extra: nunca pode quebrar o site */ }
   try { notificacoes(); } catch (e) { /* idem */ }
   var p = document.body.getAttribute("data-pagina");
