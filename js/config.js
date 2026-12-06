@@ -195,5 +195,5 @@ window.CGV_CONFIG = {
   ],
 
   // Horário do culto ao vivo (0 = domingo). O player aparece 15 min antes do início.
-  AO_VIVO: { diaDaSemana: 0, inicio: "19:00", fim: "21:30" }
+  AO_VIVO: { diaDaSemana: 0, inicio: "19:00", fim: "21:00" }
 };

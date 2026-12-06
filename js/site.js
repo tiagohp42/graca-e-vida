@@ -630,7 +630,7 @@
 
   /* ---------- Página: Ao vivo ---------- */
   function aovivo() {
-    var cfg = C.AO_VIVO || { diaDaSemana: 0, inicio: "19:00", fim: "21:30" };
+    var cfg = C.AO_VIVO || { diaDaSemana: 0, inicio: "19:00", fim: "21:00" };
     var ini = hm(cfg.inicio), fimH = hm(cfg.fim);
     var player = $("[data-player]"), capa = $("[data-capa]");
     var embutido = false; // "vivo" = transmissão automática; "escolha" = a pessoa tocou play
@@ -682,7 +682,7 @@
         }
       } else {
         var d = prox(now);
-        $("[data-linha-status]").textContent = DIAS[d.getDay()] + ", " + d.getDate() + " " + MESES[d.getMonth()] + " às " + hora(ini) + " · começa em " + falta(d - now, true);
+        $("[data-linha-status]").textContent = DIAS[d.getDay()] + ", " + d.getDate() + " " + MESES[d.getMonth()] + " às " + hora(ini) + " · começa em";
         $("[data-texto-player]").textContent = canal ? "Toque para assistir ao último culto" : "A transmissão começa " + DIAS[d.getDay()].toLowerCase() + " às " + hora(ini);
         var sub = $("[data-sub-player]"); if (sub && canal) sub.textContent = "Próxima transmissão: " + DIAS[d.getDay()].toLowerCase() + " às " + hora(ini);
         // Só fecha o player se ele abriu sozinho na transmissão; o que a pessoa escolheu continua tocando
@@ -690,6 +690,26 @@
       }
     }
     at(); setInterval(at, 30000);
+
+    // Contagem regressiva: até as 19h de domingo; some durante o culto (19h às 21h) e recomeça para o próximo domingo
+    var cd = $("[data-cd]");
+    function dois(n) { return (n < 10 ? "0" : "") + n; }
+    function contar() {
+      if (!cd) return;
+      var now = new Date(), j = janela(now);
+      var noCulto = j.hoje && now >= j.inicio && now <= j.fim;
+      cd.hidden = noCulto;
+      if (noCulto) return;
+      var alvo = j.hoje && now < j.inicio ? j.inicio : prox(now);
+      var s = Math.max(0, Math.floor((alvo - now) / 1000));
+      $("[data-cd-d]", cd).textContent = Math.floor(s / 86400);
+      $("[data-cd-h]", cd).textContent = dois(Math.floor((s % 86400) / 3600));
+      $("[data-cd-m]", cd).textContent = dois(Math.floor((s % 3600) / 60));
+      $("[data-cd-s]", cd).textContent = dois(s % 60);
+      // Na virada (19h em ponto), atualiza o status e abre a transmissão
+      if (s === 0) at();
+    }
+    contar(); setInterval(contar, 1000);
 
     // Últimas mensagens do canal (vêm pela planilha; se não houver, ficam os atalhos)
     apiGet("videos").then(function (j) {
