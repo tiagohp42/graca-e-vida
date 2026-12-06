@@ -542,20 +542,31 @@ app.post("/push/graca-diaria", async (c) => {
   return c.json({ ok: true, enviados: r.ok, removidas: r.removida, falharam: r.falhou, repetido: r.repetido });
 });
 
-/* Agenda fixa da igreja (a mesma da página inicial e de Eventos) */
-function agendaDoDia(iso: string): { id: string; title: string; body: string }[] {
+/* Agenda fixa da igreja (a mesma da página inicial e de Eventos).
+   Culto de domingo e oração de sexta têm 3 avisos no dia: de manhã (9h), à tarde (15h) e 1 hora antes.
+   Macrocélula e Arena têm um aviso só, à tarde. */
+type Aviso = { id: string; title: string; body: string; url?: string };
+function agendaDoDia(iso: string, hora: number): Aviso[] {
   const [a, m, d] = iso.split("-").map(Number);
   const dt = new Date(Date.UTC(a, m - 1, d)), dow = dt.getUTCDay();
   const diasNoMes = new Date(Date.UTC(a, m, 0)).getUTCDate();
-  const out: { id: string; title: string; body: string }[] = [];
-  if (dow === 0) out.push({ id: "culto", title: "⛪ Hoje tem culto!", body: "Culto de celebração às 19h. Te esperamos na Rua Independência, 259." });
-  if (dow === 5) out.push({ id: "oracao", title: "🙏 Hoje é dia de oração", body: "Encontro de oração às 20h. Termine a semana em oração com a gente." });
-  if (dow === 3 && d >= 8 && d <= 14) out.push({ id: "macrocelula", title: "🍲 Hoje tem Macrocélula", body: "Às 20h, aqui na igreja. Não esqueça de levar um prato de alimento!" });
-  if (dow === 6 && d + 7 > diasNoMes) out.push({ id: "arena", title: "🔥 Hoje tem Arena UFC", body: "Culto de jovens às 20h. Chama a galera!" });
+  const out: Aviso[] = [];
+  if (dow === 0) {
+    if (hora === 9) out.push({ id: "culto-manha", title: "⛪ Hoje tem culto!", body: "Culto de celebração às 19h. Te esperamos na Rua Independência, 259." });
+    if (hora === 15) out.push({ id: "culto-tarde", title: "🤝 Convide alguém para o culto de hoje", body: "Às 19h. Mande o link da Primeira vez para quem você quer ver lá.", url: "/primeira-vez/" });
+    if (hora === 18) out.push({ id: "culto-1h", title: "⏰ Falta 1 hora para o culto", body: "Às 19h, na Rua Independência, 259. Não pode vir? Assista ao vivo no site.", url: "/ao-vivo/" });
+  }
+  if (dow === 5) {
+    if (hora === 9) out.push({ id: "oracao-manha", title: "🙏 Hoje é dia de oração", body: "Encontro de oração às 20h. Termine a semana em oração com a gente." });
+    if (hora === 15) out.push({ id: "oracao-tarde", title: "🙏 Hoje à noite tem oração", body: "Às 20h. Traga seus pedidos, e quem precisa de oração também.", url: "/oracao/" });
+    if (hora === 19) out.push({ id: "oracao-1h", title: "⏰ Falta 1 hora para a oração", body: "Às 20h, aqui na igreja. Te esperamos!" });
+  }
+  if (hora === 15 && dow === 3 && d >= 8 && d <= 14) out.push({ id: "macrocelula", title: "🍲 Hoje tem Macrocélula", body: "Às 20h, aqui na igreja. Não esqueça de levar um prato de alimento!" });
+  if (hora === 15 && dow === 6 && d + 7 > diasNoMes) out.push({ id: "arena", title: "🔥 Hoje tem Arena UFC", body: "Culto de jovens às 20h. Chama a galera!" });
   return out;
 }
 
-// Gatilho da agenda: todo dia às 14h (lembrete do que tem hoje) e às 19h (eventos especiais de amanhã), horário de Brasília
+// Gatilho da agenda (horário de Brasília): 9h, 15h e 18h avisam o que tem hoje; 19h avisa a oração de sexta e os eventos especiais de amanhã
 app.post("/push/agenda", async (c) => {
   const disparo = await parseTriggerDelivery(c.req.raw);
   if (!disparo.ok) return c.json({ ok: false, erro: disparo.error }, disparo.error === "invalid_body" ? 400 : 401);
@@ -564,11 +575,10 @@ app.post("/push/agenda", async (c) => {
     `SELECT to_char(${HOJE_SP}, 'YYYY-MM-DD') AS hoje, to_char(${HOJE_SP} + 1, 'YYYY-MM-DD') AS amanha,
        extract(hour FROM now() AT TIME ZONE 'America/Sao_Paulo')::int AS hora`);
   const enviados: Record<string, unknown> = {};
-  if (h.hora < 17) {
-    for (const it of agendaDoDia(h.hoje)) {
-      enviados[it.id] = await transmitir("agenda", h.hoje, "agenda-" + it.id, { title: it.title, body: it.body, url: "/eventos/", tag: "agenda-" + it.id });
-    }
-  } else {
+  for (const it of agendaDoDia(h.hoje, h.hora)) {
+    enviados[it.id] = await transmitir("agenda", h.hoje, "agenda-" + it.id, { title: it.title, body: it.body, url: it.url || "/eventos/", tag: "agenda-" + it.id });
+  }
+  if (h.hora === 19) {
     const { rows: evs } = await pool.query(
       `SELECT id, titulo, horario, local, inscricao FROM eventos WHERE publicado AND data = $1::date ORDER BY horario NULLS LAST LIMIT 3`, [h.amanha]);
     for (const ev of evs) {
