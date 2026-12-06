@@ -912,20 +912,22 @@ const podeDevocionais = async (c: Context, next: () => Promise<void>) => {
 };
 
 /* ---------- Motor de IA: OpenRouter e NVIDIA (APIs no formato OpenAI) ----------
-   Alterna entre as chaves configuradas para dividir o uso. Se uma cair, ficar sem créditos ou bater no limite,
-   ela fica em pausa por um tempo e o pedido segue na outra, sem a pessoa perceber. */
+   Fila por ordem de rapidez. Se a primeira não responder em 25 s, a próxima começa junto e vale a resposta
+   que chegar primeiro (as outras são canceladas). Se uma cair, ficar sem créditos ou bater no limite,
+   ela fica em pausa por um tempo e vai para o fim da fila, sem a pessoa perceber.
+   Medição de 06/12/2026 (prompt real): ERNIE 17 s, Nemotron Super pelo OpenRouter 31 s, Nemotron Super pela NVIDIA 41 s. */
 type Provedor = { nome: string; url: string; chave: string; modelo: string; json: boolean; cabecalhos?: Record<string, string> };
+const OPENROUTER = { url: "https://openrouter.ai/api/v1/chat/completions", chave: process.env.OPENROUTER_API_KEY || "", json: true,
+  cabecalhos: { "HTTP-Referer": "https://www.gracaevida.com", "X-Title": "Graca Diaria" } };
 const PROVEDORES: Provedor[] = [
-  {
-    nome: "OpenRouter", url: "https://openrouter.ai/api/v1/chat/completions", chave: process.env.OPENROUTER_API_KEY || "",
-    modelo: process.env.OPENROUTER_MODEL || "baidu/ernie-5.5-flash-preview:free", json: true,
-    cabecalhos: { "HTTP-Referer": "https://www.gracaevida.com", "X-Title": "Graca Diaria" },
-  },
+  { nome: "OpenRouter", ...OPENROUTER, modelo: process.env.OPENROUTER_MODEL || "baidu/ernie-5.5-flash-preview:free" },
+  { nome: "OpenRouter reserva", ...OPENROUTER, modelo: process.env.OPENROUTER_MODEL_2 || "nvidia/nemotron-3.5-super-vl:free" },
   {
     nome: "NVIDIA", url: "https://integrate.api.nvidia.com/v1/chat/completions", chave: process.env.NVIDIA_API_KEY || "",
-    modelo: process.env.NVIDIA_MODEL || "nvidia/nemotron-3-ultra-550b-a55b", json: false,
+    modelo: process.env.NVIDIA_MODEL || "nvidia/nemotron-3.5-super-vl-120b-a12b", json: false,
   },
 ].filter((p) => p.chave);
+const ESPERA_REFORCO = 25_000; // sem resposta nesse tempo, a próxima da fila entra junto
 const pausas = new Map<string, { ate: number; motivo: string }>();
 const MIN = 60_000;
 // Quanto tempo a chave fica de lado, conforme o erro
@@ -947,45 +949,63 @@ function extrairJson(t: string): unknown {
   if (ini < 0 || fim <= ini) throw new Error("sem JSON");
   return JSON.parse(t.slice(ini, fim + 1));
 }
+async function tentarIA<T>(p: Provedor, system: string, usuario: string, schema: z.ZodType<T>, cancelar: AbortSignal) {
+  const t0 = Date.now();
+  console.log(`IA tentando ${p.nome} (${p.modelo})`);
+  try {
+    const r = await fetch(p.url, {
+      method: "POST",
+      signal: AbortSignal.any([AbortSignal.timeout(90_000), cancelar]),
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${p.chave}`, ...(p.cabecalhos || {}) },
+      body: JSON.stringify({
+        model: p.modelo,
+        // Folga para os modelos que "pensam" antes de responder (nos gratuitos isso não custa nada)
+        max_tokens: Number(process.env.IA_MAX_TOKENS) || 10000,
+        temperature: 0.4,
+        messages: [{ role: "system", content: system }, { role: "user", content: usuario }],
+        ...(p.json ? { response_format: { type: "json_object" } } : {}),
+      }),
+    });
+    const corpo = await r.text();
+    if (!r.ok) throw new Error(pausar(p, r.status, corpo));
+    const j = JSON.parse(corpo) as { choices?: { message?: { content?: string } }[]; error?: { code?: number; message?: string } };
+    const texto = j.choices?.[0]?.message?.content;
+    if (!texto) throw new Error(pausar(p, Number(j.error?.code) || 500, corpo));
+    const ok = schema.safeParse(extrairJson(texto));
+    if (!ok.success) throw new Error(pausar(p, 200, "JSON fora do formato: " + ok.error.message));
+    pausas.delete(p.nome);
+    console.log(`IA ${p.nome} respondeu em ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+    return { dados: ok.data, provedor: p.nome, modelo: p.modelo };
+  } catch (e) {
+    if (cancelar.aborted) throw new Error(`${p.nome}: cancelada (outra respondeu antes)`);
+    const m = (e as Error).message || "";
+    throw new Error(m.startsWith(p.nome + ":") ? m : pausar(p, 0, String(e)));
+  }
+}
 async function chamarIA<T>(system: string, usuario: string, schema: z.ZodType<T>): Promise<{ dados: T; provedor: string; modelo: string }> {
   if (!PROVEDORES.length) throw Object.assign(new Error("ia-sem-chave"), { semChave: true });
-  // Revezamento: cada pedido começa por uma chave sorteada (divide o uso mesmo com várias cópias do servidor);
-  // as que estão em pausa vão para o fim da fila
-  const inicio = Math.floor(Math.random() * PROVEDORES.length);
-  const fila = [...PROVEDORES.slice(inicio), ...PROVEDORES.slice(0, inicio)];
+  // As que estão em pausa vão para o fim da fila
   const agora = Date.now();
-  fila.sort((a, b) => Number((pausas.get(a.nome)?.ate ?? 0) > agora) - Number((pausas.get(b.nome)?.ate ?? 0) > agora));
+  const fila = [...PROVEDORES].sort((a, b) => Number((pausas.get(a.nome)?.ate ?? 0) > agora) - Number((pausas.get(b.nome)?.ate ?? 0) > agora));
+  const cancelar = new AbortController();
   const falhas: string[] = [];
-  for (const p of fila) {
-    console.log(`IA tentando ${p.nome} (${p.modelo})`);
-    try {
-      const r = await fetch(p.url, {
-        method: "POST",
-        signal: AbortSignal.timeout(100_000),
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${p.chave}`, ...(p.cabecalhos || {}) },
-        body: JSON.stringify({
-          model: p.modelo,
-          // Folga para os modelos que "pensam" antes de responder (nos gratuitos isso não custa nada)
-          max_tokens: Number(process.env.IA_MAX_TOKENS) || 10000,
-          temperature: 0.4,
-          messages: [{ role: "system", content: system }, { role: "user", content: usuario }],
-          ...(p.json ? { response_format: { type: "json_object" } } : {}),
-        }),
-      });
-      const corpo = await r.text();
-      if (!r.ok) { falhas.push(pausar(p, r.status, corpo)); continue; }
-      const j = JSON.parse(corpo) as { choices?: { message?: { content?: string } }[]; error?: { code?: number; message?: string } };
-      const texto = j.choices?.[0]?.message?.content;
-      if (!texto) { falhas.push(pausar(p, Number(j.error?.code) || 500, corpo)); continue; }
-      const ok = schema.safeParse(extrairJson(texto));
-      if (!ok.success) { falhas.push(pausar(p, 200, "JSON fora do formato: " + ok.error.message)); continue; }
-      pausas.delete(p.nome);
-      return { dados: ok.data, provedor: p.nome, modelo: p.modelo };
-    } catch (e) {
-      falhas.push(pausar(p, 0, String(e)));
-    }
-  }
-  throw Object.assign(new Error("ia-falhou"), { detalhe: falhas.join("; ") });
+  return new Promise((resolve, reject) => {
+    let i = 0, ativas = 0, fim = false;
+    const terminar = () => {
+      if (!fim && ativas === 0 && i >= fila.length) { fim = true; reject(Object.assign(new Error("ia-falhou"), { detalhe: falhas.join("; ") })); }
+    };
+    const proxima = () => {
+      if (fim || i >= fila.length) return;
+      const p = fila[i++];
+      ativas++;
+      const reforco = setTimeout(proxima, ESPERA_REFORCO);
+      tentarIA(p, system, usuario, schema, cancelar.signal)
+        .then((r) => { if (!fim) { fim = true; cancelar.abort(); resolve(r); } })
+        .catch((e) => { falhas.push((e as Error).message); clearTimeout(reforco); if (!fim) proxima(); })
+        .finally(() => { ativas--; terminar(); });
+    };
+    proxima();
+  });
 }
 
 /* Preenchimento automático: o Felipe cola o texto e a IA separa os campos, corrige o português
