@@ -44,6 +44,8 @@ export default defineConfig({
     // Lembretes da agenda: 12h, 18h, 21h e 22h UTC = 9h, 15h, 18h e 19h de Brasília
     // (domingo e sexta: 3 avisos no dia; 19h também avisa os eventos especiais de amanhã)
     "agenda-lembretes": { type: "schedule", function: "api", cron: "0 12,18,21,22 * * *", functionPath: "/push/agenda" },
+    // Avisos agendados no painel: a cada meia hora, das 9h às 1h30 UTC = 6h às 22h30 de Brasília
+    "avisos-agendados": { type: "schedule", function: "api", cron: "0,30 0,1,9-23 * * *", functionPath: "/push/avisos" },
   },
   // Branch policy: per-branch tuning
   branch: (branch) => {

@@ -1074,13 +1074,15 @@
     }
   }
 
-  /* ---------- Notificações (Web Push): Graça Diária e lembretes da agenda ----------
-     Cada cartão [data-push="assunto"] liga ou desliga só o seu assunto; o aparelho tem uma inscrição só. */
+  /* ---------- Notificações (Web Push): Graça Diária, lembretes da agenda e avisos da igreja ----------
+     Ao aceitar em qualquer cartão, o aparelho passa a receber todos os assuntos.
+     "Desativar" num cartão desliga só o assunto dele; o aparelho tem uma inscrição só. */
+  var TODOS_TOPICOS = ["graca-diaria", "agenda", "avisos"];
   var TEXTOS_PUSH = {
     "graca-diaria": { nome: "a Graça Diária", titulo: "Receba a Graça Diária todo dia", msg: "Um aviso às 6h, de segunda a sexta. Sem cadastro.",
       ativo: "✅ Graça Diária ativada", ativoMsg: "Você recebe um aviso às 6h, de segunda a sexta." },
     "agenda": { nome: "os lembretes", titulo: "Não perca nenhum encontro", msg: "No dia do culto e dos encontros, e na véspera dos eventos.",
-      ativo: "✅ Você não vai perder nenhum encontro", ativoMsg: "Avisamos às 14h no dia do culto e dos encontros, e às 19h na véspera dos eventos." }
+      ativo: "✅ Você não vai perder nenhum encontro", ativoMsg: "Avisamos no dia do culto, da oração e dos encontros, e na véspera dos eventos." }
   };
   function notificacoes() {
     var caixas = $$("[data-push]");
@@ -1153,8 +1155,8 @@
           return atual || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chave(VAPID) });
         }).then(function (s) {
           atual = s;
-          return postar("/push/inscrever", { inscricao: s.toJSON(), topicos: [c.topico] });
-        }).then(function (j) { topicos = j.topicos || [c.topico]; pintarTodos(); }).catch(function (e) {
+          return postar("/push/inscrever", { inscricao: s.toJSON(), topicos: TODOS_TOPICOS });
+        }).then(function (j) { topicos = j.topicos || TODOS_TOPICOS; pintarTodos(); }).catch(function (e) {
           if (e && e.message === "sem-permissao") return;
           pintarTodos();
           c.msg.textContent = "Não conseguimos ativar agora. Confira a internet e tente de novo.";

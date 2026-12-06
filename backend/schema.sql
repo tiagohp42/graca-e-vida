@@ -637,3 +637,20 @@ INSERT INTO fin_categorias (tipo, nome, grupo, ordem) VALUES
   ('saida', 'Alimentação', 'Outras', 20),
   ('saida', 'Outras despesas', 'Outras', 21)
 ON CONFLICT (tipo, nome) DO NOTHING;
+
+-- Avisos no app escritos no painel (só Super). Ver backend/migracoes/0012_avisos_no_app.sql
+CREATE TABLE IF NOT EXISTS push_avisos (
+  id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  titulo     text NOT NULL,
+  corpo      text NOT NULL,
+  link       text NOT NULL DEFAULT '/',
+  enviar_em  timestamptz NOT NULL,
+  situacao   text NOT NULL DEFAULT 'agendado' CHECK (situacao IN ('agendado', 'enviando', 'enviado', 'cancelado')),
+  total      int,
+  sucesso    int,
+  enviado_em timestamptz,
+  criado_por text NOT NULL,
+  criado_em  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS push_avisos_fila ON push_avisos (enviar_em) WHERE situacao = 'agendado';
+

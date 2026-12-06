@@ -38,14 +38,14 @@ const NIVEL: Record<string, string> = {
 };
 const ABAS: Record<string, string> = {
   oracao: "Pedidos de oração", visitantes: "Visitantes", inscricoes: "Inscrições", pessoas: "Pessoas", jornada: "Jornada", celulas: "Células", escala: "Escala", financeiro: "Financeiro", aniversariantes: "Aniversariantes",
-  devocionais: "Graça Diária", eventos: "Eventos", avisos: "Recados da igreja", criativos: "Criativos", fotos: "Banco de fotos", equipe: "Usuários", historico: "Histórico",
+  devocionais: "Graça Diária", eventos: "Eventos", avisos: "Recados da igreja", criativos: "Criativos", fotos: "Banco de fotos", notificacoes: "Notificações", equipe: "Usuários", historico: "Histórico",
 };
 
 /* ---------- endereços: /equipe/<aba>/<id> e /gestao/<aba>/<id> (links diretos para notificações e app) ---------- */
 // Gestão da igreja (pessoas, famílias e, depois, escala, financeiro e relatórios) tem endereço e menu próprios
 const GESTAO = /^\/gestao(\/|$)/.test(location.pathname);
 const BASE = GESTAO ? "/gestao/" : "/equipe/";
-const SLUG: Record<string, string> = { oracao: "pedidos", visitantes: "visitantes", inscricoes: "inscricoes", pessoas: "pessoas", jornada: "jornada", celulas: "celulas", escala: "escala", financeiro: "financeiro", aniversariantes: "aniversariantes", eventos: "eventos", avisos: "avisos", criativos: "criativos", fotos: "fotos", devocionais: "graca-diaria", equipe: "usuarios", historico: "historico" };
+const SLUG: Record<string, string> = { oracao: "pedidos", visitantes: "visitantes", inscricoes: "inscricoes", pessoas: "pessoas", jornada: "jornada", celulas: "celulas", escala: "escala", financeiro: "financeiro", aniversariantes: "aniversariantes", eventos: "eventos", avisos: "avisos", criativos: "criativos", fotos: "fotos", notificacoes: "notificacoes", devocionais: "graca-diaria", equipe: "usuarios", historico: "historico" };
 const DO_SLUG: Record<string, string> = Object.fromEntries(Object.entries(SLUG).map(([k, v]) => [v, k]));
 function lerRota(): { aba?: string; id?: string } {
   const m = location.pathname.match(/\/(?:equipe|gestao)\/([a-z-]+)(?:\/(\d+))?/);
@@ -190,7 +190,7 @@ let criativosProntos = false; // o gerador de artes monta a tela uma vez só
 function abasPermitidas(): string[] {
   const p = eu!.perm;
   if (GESTAO) return [...(p.pessoas ? ["pessoas", "jornada", "celulas", "escala", "aniversariantes"] : []), ...(p.financeiro ? ["financeiro"] : [])];
-  return [...p.tabelas, ...(p.devocionais ? ["devocionais"] : []), ...(p.eventos ? ["eventos", "avisos", "criativos", "fotos"] : []), ...(p.usuarios ? ["equipe"] : []), "historico"];
+  return [...p.tabelas, ...(p.devocionais ? ["devocionais"] : []), ...(p.eventos ? ["eventos", "avisos", "criativos", "fotos"] : []), ...(p.usuarios ? ["notificacoes", "equipe"] : []), "historico"];
 }
 function montarAbas() {
   const lista = abasPermitidas();
@@ -234,6 +234,7 @@ function abrir(nova: string, id?: string, trocarUrl = false) {
   if (aba === "avisos") return carregarAvisos();
   if (aba === "criativos") { if (!criativosProntos) { criativosProntos = true; iniciarCriativos($('[data-sec="criativos"]'), api, API); } return; }
   if (aba === "fotos") return carregarFotos();
+  if (aba === "notificacoes") return carregarNotificacoes();
   if (aba === "equipe") return carregarEquipe();
   if (aba === "historico") return carregarHistorico();
 }
@@ -2441,6 +2442,128 @@ $("[data-lista-avisos]").addEventListener("click", async (e) => {
     ex.disabled = true;
     await api("/admin/avisos/" + ex.dataset.avExcluir + "/excluir", { method: "POST" }).catch(() => { status.textContent = "Não conseguimos excluir agora."; });
     await carregarAvisos();
+  }
+});
+
+/* ---------- notificações no app (só super) ----------
+   Vão para todos os aparelhos que aceitaram receber avisos. Nada de nomes nem dados pessoais no texto. */
+type AvisoPush = { id: string; titulo: string; corpo: string; link: string; situacao: string; total: number | null; sucesso: number | null; criado_por: string; enviar_em: string; enviado_em: string | null };
+const MODELOS_PUSH: { nome: string; titulo: string; corpo: string; link: string }[] = [
+  { nome: "Santa Ceia amanhã", titulo: "🍞 Amanhã é dia de Santa Ceia", corpo: "No culto de celebração, às 19h. Venha celebrar com a gente!", link: "/eventos/" },
+  { nome: "Culto hoje", titulo: "⛪ Hoje tem culto!", corpo: "Culto de celebração às 19h, na Rua Independência, 259. Te esperamos!", link: "/eventos/" },
+  { nome: "Ao vivo agora", titulo: "🔴 Estamos ao vivo", corpo: "O culto já começou. Assista agora pelo site.", link: "/ao-vivo/" },
+  { nome: "Culto especial", titulo: "✨ Culto especial neste domingo", corpo: "Às 19h. Convide sua família e seus amigos!", link: "/eventos/" },
+  { nome: "Evento com inscrição", titulo: "📅 Inscrições abertas", corpo: "Garanta sua vaga pelo site. As vagas são limitadas.", link: "/eventos/" },
+  { nome: "Pedido de oração", titulo: "🙏 Como podemos orar por você?", corpo: "Mande seu pedido de oração pelo site. Nossa equipe ora por cada um.", link: "/oracao/" },
+  { nome: "Oração hoje", titulo: "🙏 Hoje à noite tem oração", corpo: "Às 20h, aqui na igreja. Traga seus pedidos!", link: "/oracao/" },
+  { nome: "Graça Diária", titulo: "📖 Sua Graça Diária está esperando", corpo: "Leia, ore e responda ao quiz de hoje.", link: "/devocional/" },
+  { nome: "Primeira vez", titulo: "🤝 Convide alguém para o culto", corpo: "Mande o link da Primeira vez para quem você quer ver lá no domingo.", link: "/primeira-vez/" },
+  { nome: "Mudança de horário", titulo: "⚠️ Atenção: mudança de horário", corpo: "Neste domingo o culto será às 18h. Te esperamos!", link: "/eventos/" },
+];
+const formPush = $<HTMLFormElement>("[data-form-push]");
+let avisosPush: AvisoPush[] = [];
+const SITUACAO_PUSH: Record<string, string> = { agendado: "Agendado", enviando: "Enviando", enviado: "Enviado", cancelado: "Cancelado" };
+function prevPush() {
+  const f = formPush.elements;
+  $("[data-push-prev-t]").textContent = (f.namedItem("titulo") as HTMLInputElement).value || "Título do aviso";
+  $("[data-push-prev-c]").textContent = (f.namedItem("corpo") as HTMLTextAreaElement).value || "Texto do aviso";
+}
+async function carregarNotificacoes() {
+  $("[data-push-modelos]").innerHTML = MODELOS_PUSH.map((m, i) =>
+    '<button class="btn btn-borda btn-sm" type="button" data-push-modelo="' + i + '">' + esc(m.nome) + "</button>").join("");
+  try {
+    const j = await api("/admin/notificacoes");
+    avisosPush = j.avisos;
+    const n = j.inscritos;
+    $("[data-push-inscritos]").textContent = n.aparelhos === 1 ? "1 aparelho recebe as notificações." : n.aparelhos + " aparelhos recebem as notificações" +
+      (n.avisos < n.aparelhos ? " (" + n.avisos + " com os avisos ligados)." : ".");
+    $("[data-lista-push]").innerHTML = avisosPush.length === 0 ? vazio("Nenhuma notificação ainda.") :
+      '<table class="cartoes"><thead><tr><th>Notificação</th><th>Quando</th><th>Situação</th><th></th></tr></thead><tbody>' +
+      avisosPush.map((v) => '<tr><td data-rotulo="Notificação"><b>' + esc(v.titulo) + "</b><br><small>" + esc(v.corpo) + " · abre " + esc(v.link) + "</small></td>" +
+        '<td data-rotulo="Quando">' + esc(dataHora(v.enviado_em || v.enviar_em)) + "</td>" +
+        '<td data-rotulo="Situação"><span class="tag' + (v.situacao === "cancelado" ? " bloq" : "") + '">' + esc(SITUACAO_PUSH[v.situacao] || v.situacao) + "</span>" +
+        (v.situacao === "enviado" && v.total != null ? "<br><small>chegou a " + v.sucesso + " de " + v.total + "</small>" : "") + "</td>" +
+        "<td>" + (v.situacao === "agendado" ? '<div class="acoes"><button class="btn btn-borda" type="button" data-push-editar="' + esc(v.id) + '">Editar</button>' +
+          '<button class="btn btn-borda" type="button" data-push-cancelar="' + esc(v.id) + '">Cancelar</button></div>' : "") + "</td></tr>").join("") +
+      "</tbody></table>";
+  } catch { status.textContent = "Não conseguimos carregar as notificações agora."; }
+}
+function botaoPush(agendar: boolean) {
+  ($("[data-push-quando]") as HTMLElement).hidden = !agendar;
+  formPush.querySelector<HTMLButtonElement>("button[type=submit]")!.textContent = agendar ? "Agendar notificação" : "Enviar agora";
+}
+function limparPush() {
+  formPush.reset();
+  (formPush.elements.namedItem("id") as HTMLInputElement).value = "";
+  $("[data-push-titulo-form]").textContent = "Nova notificação";
+  $("[data-push-cancelar-ed]").hidden = true;
+  botaoPush(false);
+  prevPush();
+}
+formPush.addEventListener("input", prevPush);
+formPush.addEventListener("change", (e) => {
+  const t = e.target as HTMLInputElement;
+  if (t.name === "modo") botaoPush(t.value === "agendar");
+});
+formPush.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(formPush);
+  const agora = fd.get("modo") !== "agendar";
+  const quando = String(fd.get("quando") || "");
+  if (!agora && !quando) { status.textContent = "Escolha o dia e a hora do envio."; return; }
+  if (agora && !confirm("Enviar agora para todos os aparelhos? Não dá para desfazer depois que sair.")) return;
+  status.textContent = agora ? "Enviando…" : "Agendando…";
+  try {
+    const j = await api("/admin/notificacoes", {
+      method: "POST",
+      body: JSON.stringify({ id: fd.get("id"), titulo: fd.get("titulo"), corpo: fd.get("corpo"), link: fd.get("link") || "/", quando: agora ? "agora" : quando }),
+    });
+    limparPush();
+    status.textContent = agora ? "Enviada! Chegou a " + (j.enviado?.ok ?? 0) + " aparelho(s)." : "Notificação agendada.";
+    await carregarNotificacoes();
+  } catch (x) {
+    const m = (x as Error).message;
+    status.textContent = m === "link-invalido" ? "O link precisa ser uma página do site, começando com / (ex.: /eventos/)."
+      : m === "faltam-dados" ? "Preencha o título e o texto." : m === "ja-enviado" ? "Essa notificação já saiu ou foi cancelada."
+      : m === "push-desligado" ? "As notificações não estão configuradas no servidor." : "Não conseguimos enviar agora.";
+  }
+});
+$("[data-push-cancelar-ed]").addEventListener("click", limparPush);
+$("[data-sec=notificacoes]").addEventListener("click", async (e) => {
+  const alvo = e.target as HTMLElement;
+  const mod = alvo.closest<HTMLButtonElement>("[data-push-modelo]");
+  if (mod) {
+    const m = MODELOS_PUSH[Number(mod.dataset.pushModelo)];
+    const f = formPush.elements;
+    (f.namedItem("titulo") as HTMLInputElement).value = m.titulo;
+    (f.namedItem("corpo") as HTMLTextAreaElement).value = m.corpo;
+    (f.namedItem("link") as HTMLInputElement).value = m.link;
+    prevPush();
+    (f.namedItem("titulo") as HTMLInputElement).focus();
+    return;
+  }
+  const ed = alvo.closest<HTMLButtonElement>("[data-push-editar]");
+  if (ed) {
+    const v = avisosPush.find((x) => x.id === ed.dataset.pushEditar)!;
+    const f = formPush.elements;
+    (f.namedItem("id") as HTMLInputElement).value = v.id;
+    (f.namedItem("titulo") as HTMLInputElement).value = v.titulo;
+    (f.namedItem("corpo") as HTMLTextAreaElement).value = v.corpo;
+    (f.namedItem("link") as HTMLInputElement).value = v.link;
+    (formPush.querySelector('[name=modo][value=agendar]') as HTMLInputElement).checked = true;
+    (f.namedItem("quando") as HTMLInputElement).value = v.enviar_em;
+    botaoPush(true);
+    $("[data-push-titulo-form]").textContent = "Editar notificação agendada";
+    $("[data-push-cancelar-ed]").hidden = false;
+    prevPush();
+    formPush.scrollIntoView({ behavior: "smooth" });
+    return;
+  }
+  const ca = alvo.closest<HTMLButtonElement>("[data-push-cancelar]");
+  if (ca && confirm("Cancelar esta notificação agendada? Ela não vai ser enviada.")) {
+    ca.disabled = true;
+    await api("/admin/notificacoes/" + ca.dataset.pushCancelar + "/cancelar", { method: "POST" }).catch(() => { status.textContent = "Não conseguimos cancelar agora."; });
+    await carregarNotificacoes();
   }
 });
 

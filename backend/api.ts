@@ -14,6 +14,7 @@
  * Admin (Authorization: Bearer <JWT do Neon Auth>; dono em SUPER_ADMIN_IDS ou membro ativo da tabela equipe).
  * O que cada nível pode fazer está em NIVEIS.
  *   GET  /admin/eu, /admin/historico
+ *   Notificações (só super): GET /admin/notificacoes · POST /admin/notificacoes, /admin/notificacoes/:id/cancelar
  *   GET  /admin/equipe · POST /admin/convites, /admin/convites/:id/revogar,
  *        /admin/equipe/adicionar, /admin/equipe/acao                       (só super)
  *   GET  /admin/eventos · POST /admin/eventos, /admin/eventos/:id/arte, /admin/eventos/:id/excluir
@@ -440,7 +441,7 @@ app.post("/mural/live", async (c) => {
    nenhum nome, e-mail ou telefone. O envio da Graça Diária é disparado por um gatilho agendado da Neon. */
 const PUSH_OK = !!(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
 if (PUSH_OK) setVapidDetails(process.env.VAPID_SUBJECT || "mailto:contato@gracaevida.com", process.env.VAPID_PUBLIC_KEY!, process.env.VAPID_PRIVATE_KEY!);
-const TOPICOS = ["graca-diaria", "agenda"];
+const TOPICOS = ["graca-diaria", "agenda", "avisos"];
 // Só aceita endereços dos serviços de push dos navegadores (Google, Apple, Mozilla, Microsoft)
 const PUSH_HOSTS = /^https:\/\/([a-z0-9.-]+\.)?(fcm\.googleapis\.com|android\.googleapis\.com|push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com)\//i;
 type InscricaoPush = { endpoint: string; p256dh: string; auth: string };
@@ -482,6 +483,10 @@ app.post("/push/inscrever", async (c) => {
     [s.endpoint, s.p256dh, s.auth, todos]);
   // Confirmação na hora, só do que acabou de ser ativado
   const novos = pedidos.filter((t) => !ja.includes(t));
+  if (novos.length > 1) {
+    await enviarPush(s, { title: "Notificações ativadas 🔔", body: "Você vai receber a Graça Diária às 6h, os lembretes dos cultos e encontros e os avisos da igreja.", url: "/", tag: "boas-vindas" });
+    return c.json({ ok: true, topicos: todos });
+  }
   if (novos.includes("graca-diaria")) await enviarPush(s, { title: "Pronto! 🙌", body: "Você vai receber a Graça Diária às 6h, de segunda a sexta.", url: "/devocional/", tag: "boas-vindas" });
   if (novos.includes("agenda")) await enviarPush(s, { title: "Lembretes ativados 📅", body: "Avisamos no dia do culto, da oração, da Macrocélula e da Arena UFC, e na véspera dos eventos.", url: "/eventos/", tag: "boas-vindas-agenda" });
   return c.json({ ok: true, topicos: todos });
@@ -540,6 +545,32 @@ app.post("/push/graca-diaria", async (c) => {
   const r = await transmitir("graca-diaria", dev.data, "graca-diaria",
     { title: "☀️ Bom dia! Sua Graça Diária chegou", body: dev.titulo + " · " + dev.versiculo_ref, url: "/devocional/" + dev.data + "/", tag: "graca-diaria" });
   return c.json({ ok: true, enviados: r.ok, removidas: r.removida, falharam: r.falhou, repetido: r.repetido });
+});
+
+/* ---------- Avisos no app, escritos no painel (só Super) ----------
+   "Enviar agora" ou agendar. O gatilho "avisos-agendados" passa a cada meia hora, das 6h às 22h30 de Brasília,
+   e manda os que já chegaram na hora. Cada aviso sai uma vez só (chave "aviso-<id>" em push_envios). */
+type AvisoPush = { id: string; titulo: string; corpo: string; link: string };
+async function enviarAvisoPush(v: AvisoPush) {
+  const { rows: [h] } = await pool.query(`SELECT to_char(${HOJE_SP}, 'YYYY-MM-DD') AS hoje`);
+  const r = await transmitir("avisos", h.hoje, "aviso-" + v.id, { title: v.titulo, body: v.corpo, url: v.link || "/", tag: "aviso-" + v.id });
+  await pool.query("UPDATE push_avisos SET situacao = 'enviado', enviado_em = now(), total = $2, sucesso = $3 WHERE id = $1",
+    [v.id, r.ok + r.removida + r.falhou, r.ok]);
+  return r;
+}
+app.post("/push/avisos", async (c) => {
+  const disparo = await parseTriggerDelivery(c.req.raw);
+  if (!disparo.ok) return c.json({ ok: false, erro: disparo.error }, disparo.error === "invalid_body" ? 400 : 401);
+  if (!PUSH_OK) return c.json({ ok: false, erro: "push-desligado" });
+  // Pega os que já venceram (com 2 min de folga) e marca "enviando" para nenhum outro disparo pegar o mesmo
+  const { rows } = await pool.query<AvisoPush>(
+    `UPDATE push_avisos SET situacao = 'enviando' WHERE id IN (
+       SELECT id FROM push_avisos WHERE situacao = 'agendado' AND enviar_em <= now() + interval '2 minutes'
+       ORDER BY enviar_em LIMIT 5 FOR UPDATE SKIP LOCKED)
+     RETURNING id::text, titulo, corpo, link`);
+  const enviados: Record<string, unknown> = {};
+  for (const v of rows) enviados[v.id] = await enviarAvisoPush(v);
+  return c.json({ ok: true, enviados });
 });
 
 /* Agenda fixa da igreja (a mesma da página inicial e de Eventos).
@@ -674,6 +705,61 @@ app.get("/admin/historico", async (c) => {
     ? await pool.query("SELECT quando, email, acao, alvo, detalhes FROM atividades ORDER BY quando DESC LIMIT 300")
     : await pool.query("SELECT quando, email, acao, alvo, detalhes FROM atividades WHERE user_id = $1 ORDER BY quando DESC LIMIT 300", [a.id]);
   return c.json({ ok: true, linhas: rows });
+});
+
+/* ---------- notificações no app (só super) ---------- */
+const SQL_PUSH_AVISO = `SELECT id::text, titulo, corpo, link, situacao, total, sucesso, criado_por,
+  to_char(enviar_em AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD"T"HH24:MI') AS enviar_em,
+  to_char(enviado_em AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD"T"HH24:MI') AS enviado_em FROM push_avisos`;
+app.get("/admin/notificacoes", soSuper, async (c) => {
+  const { rows } = await pool.query(SQL_PUSH_AVISO + ` ORDER BY (situacao = 'agendado') DESC,
+    CASE WHEN situacao = 'agendado' THEN enviar_em END ASC, enviar_em DESC LIMIT 100`);
+  const { rows: [n] } = await pool.query(
+    `SELECT count(*)::int AS aparelhos, count(*) FILTER (WHERE 'avisos' = ANY(topicos))::int AS avisos,
+       count(*) FILTER (WHERE 'agenda' = ANY(topicos))::int AS agenda, count(*) FILTER (WHERE 'graca-diaria' = ANY(topicos))::int AS graca
+     FROM push_inscricoes`);
+  return c.json({ ok: true, avisos: rows, inscritos: n, push: PUSH_OK });
+});
+app.post("/admin/notificacoes", soSuper, async (c) => {
+  const a = quem(c);
+  const d = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const titulo = txt(d.titulo, 60), corpo = txt(d.corpo, 180), link = txt(d.link, 200) || "/";
+  if (!titulo || !corpo) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  // Ao tocar, a notificação abre uma página do próprio site
+  if (!/^\/[a-z0-9\-\/?=&#._]*$/i.test(link)) return c.json({ ok: false, erro: "link-invalido" }, 400);
+  const agora = d.quando === "agora";
+  const quando = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(d.quando || "")) ? String(d.quando) : null;
+  if (!agora && !quando) return c.json({ ok: false, erro: "faltam-dados" }, 400);
+  if (agora && !PUSH_OK) return c.json({ ok: false, erro: "push-desligado" }, 503);
+  const id = txt(d.id, 20);
+  if (/^\d+$/.test(id)) {
+    // Só dá para mexer no que ainda não saiu
+    const { rowCount } = await pool.query(
+      `UPDATE push_avisos SET titulo = $2, corpo = $3, link = $4,
+         enviar_em = CASE WHEN $5::text IS NULL THEN now() ELSE $5::timestamp AT TIME ZONE 'America/Sao_Paulo' END,
+         situacao = CASE WHEN $5::text IS NULL THEN 'enviando' ELSE 'agendado' END
+       WHERE id = $1 AND situacao = 'agendado'`, [id, titulo, corpo, link, agora ? null : quando]);
+    if (!rowCount) return c.json({ ok: false, erro: "ja-enviado" }, 409);
+    await registrar(a, agora ? "enviou notificação" : "editou notificação agendada", titulo, { aviso: id });
+    const r = agora ? await enviarAvisoPush({ id, titulo, corpo, link }) : null;
+    return c.json({ ok: true, id, enviado: r });
+  }
+  const { rows: [v] } = await pool.query<{ id: string }>(
+    `INSERT INTO push_avisos (titulo, corpo, link, enviar_em, situacao, criado_por)
+     VALUES ($1, $2, $3, CASE WHEN $4::text IS NULL THEN now() ELSE $4::timestamp AT TIME ZONE 'America/Sao_Paulo' END,
+       CASE WHEN $4::text IS NULL THEN 'enviando' ELSE 'agendado' END, $5) RETURNING id::text`,
+    [titulo, corpo, link, agora ? null : quando, a.email]);
+  await registrar(a, agora ? "enviou notificação" : "agendou notificação", titulo, { aviso: v.id, quando: agora ? "agora" : quando });
+  const r = agora ? await enviarAvisoPush({ id: v.id, titulo, corpo, link }) : null;
+  return c.json({ ok: true, id: v.id, enviado: r });
+});
+app.post("/admin/notificacoes/:id/cancelar", soSuper, async (c) => {
+  const id = c.req.param("id") || "";
+  if (!/^\d+$/.test(id)) return c.json({ ok: false, erro: "id-invalido" }, 400);
+  const { rows } = await pool.query("UPDATE push_avisos SET situacao = 'cancelado' WHERE id = $1 AND situacao = 'agendado' RETURNING titulo", [id]);
+  if (!rows[0]) return c.json({ ok: false, erro: "ja-enviado" }, 409);
+  await registrar(quem(c), "cancelou notificação", rows[0].titulo, { aviso: id });
+  return c.json({ ok: true });
 });
 
 /* ---------- usuários (só super) ---------- */
