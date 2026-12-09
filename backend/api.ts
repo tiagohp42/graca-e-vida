@@ -507,7 +507,7 @@ app.post("/push/inscrever", async (c) => {
     return c.json({ ok: true, topicos: todos });
   }
   if (novos.includes("graca-diaria")) await enviarPush(s, { title: "Pronto! 🙌", body: "Você vai receber a Graça Diária às 6h, de segunda a sexta.", url: "/devocional/", tag: "boas-vindas" });
-  if (novos.includes("agenda")) await enviarPush(s, { title: "Lembretes ativados 📅", body: "Avisamos no dia do culto, da oração, da Macrocélula e da Arena UFC, e na véspera dos eventos.", url: "/eventos/", tag: "boas-vindas-agenda" });
+  if (novos.includes("agenda")) await enviarPush(s, { title: "Lembretes ativados 📅", body: "Avisamos no dia do culto, da oração e dos encontros, e na véspera dos eventos.", url: "/eventos/", tag: "boas-vindas-agenda" });
   return c.json({ ok: true, topicos: todos });
 });
 
@@ -528,6 +528,14 @@ app.post("/push/topicos", async (c) => {
     [endpoint, remover]);
   if (r && !r.topicos.length) await pool.query("DELETE FROM push_inscricoes WHERE endpoint = $1", [endpoint]);
   return c.json({ ok: true, topicos: r?.topicos || [] });
+});
+
+// Quando a ativação falha no celular, o site conta só a etapa, o erro e o navegador (sem nada que identifique a pessoa)
+app.post("/push/falha", async (c) => {
+  let d: Record<string, unknown> = {};
+  try { d = JSON.parse(await c.req.text()); } catch { return c.json({ ok: false }, 400); }
+  console.error("push ativação falhou:", JSON.stringify({ etapa: txt(d.etapa, 20), erro: txt(d.erro, 60), navegador: txt(d.navegador, 60) }));
+  return c.json({ ok: true });
 });
 
 app.post("/push/cancelar", async (c) => {
@@ -594,7 +602,7 @@ app.post("/push/avisos", async (c) => {
 
 /* Agenda fixa da igreja (a mesma da página inicial e de Eventos).
    Culto de domingo e oração de sexta têm 3 avisos no dia: de manhã (9h), à tarde (15h) e 1 hora antes.
-   Macrocélula e Arena têm um aviso só, à tarde. */
+   Macrocélula e Arena têm um aviso só, à tarde. As duas estão em pausa e voltam em 2027. */
 type Aviso = { id: string; title: string; body: string; url?: string };
 function agendaDoDia(iso: string, hora: number): Aviso[] {
   const [a, m, d] = iso.split("-").map(Number);
@@ -616,8 +624,8 @@ function agendaDoDia(iso: string, hora: number): Aviso[] {
   }
   // Sábado antes do 1º domingo: aviso da Santa Ceia de amanhã (às 19h, ou no disparo extra da noite)
   if (hora >= 19 && dow === 6 && d <= 6) out.push({ id: "ceia-vespera", title: "🍞 Amanhã é dia de Santa Ceia", body: "No culto de celebração, às 19h. Venha celebrar com a gente!" });
-  if (hora === 15 && dow === 3 && d >= 8 && d <= 14) out.push({ id: "macrocelula", title: "🍲 Hoje tem Macrocélula", body: "Às 20h, aqui na igreja. Não esqueça de levar um prato de alimento!" });
-  if (hora === 15 && dow === 6 && d + 7 > diasNoMes) out.push({ id: "arena", title: "🔥 Hoje tem Arena UFC", body: "Culto de jovens às 20h. Chama a galera!" });
+  if (a >= 2027 && hora === 15 && dow === 3 && d >= 8 && d <= 14) out.push({ id: "macrocelula", title: "🍲 Hoje tem Macrocélula", body: "Às 20h, aqui na igreja. Não esqueça de levar um prato de alimento!" });
+  if (a >= 2027 && hora === 15 && dow === 6 && d + 7 > diasNoMes) out.push({ id: "arena", title: "🔥 Hoje tem Arena UFC", body: "Culto de jovens às 20h. Chama a galera!" });
   return out;
 }
 

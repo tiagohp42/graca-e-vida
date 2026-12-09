@@ -4,7 +4,7 @@
    - Imagens: usa a cópia guardada (mudam pouco) e atualiza por trás.
    - Dados públicos da API (Graça Diária, agenda, mural): internet primeiro; sem sinal, a última resposta guardada.
    - Nunca guarda: painel da equipe, login, envios de formulário e qualquer pedido com login (Authorization). */
-var VERSAO = "cgv-v4";
+var VERSAO = "cgv-v5";
 var PAGINAS = VERSAO + "-paginas", IMAGENS = VERSAO + "-imagens", DADOS = VERSAO + "-dados";
 var API = "https://br-wild-tooth-bdylubb6-api.compute.c-8.us-east-2.aws.neon.tech";
 var ACOES_PUBLICAS = ["devocional", "eventos", "mural", "escala"];
@@ -17,10 +17,14 @@ var ESSENCIAL = [
 ];
 
 self.addEventListener("install", function (e) {
-  e.waitUntil(caches.open(PAGINAS).then(function (c) {
+  var guardar = caches.open(PAGINAS).then(function (c) {
     // Um arquivo que falhe não pode impedir a instalação
     return Promise.all(ESSENCIAL.map(function (u) { return c.add(new Request(u, { cache: "reload" })).catch(function () {}); }));
-  }).then(function () { return self.skipWaiting(); }));
+  });
+  // Em internet fraca não espera tudo baixar: em até 8 s o app fica pronto (para ativar as notificações, por exemplo);
+  // o que faltar é guardado depois, conforme as páginas forem abertas
+  var prazo = new Promise(function (ok) { setTimeout(ok, 8000); });
+  e.waitUntil(Promise.race([guardar, prazo]).then(function () { return self.skipWaiting(); }));
 });
 
 self.addEventListener("activate", function (e) {

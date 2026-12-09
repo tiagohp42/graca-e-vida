@@ -58,6 +58,8 @@
   /* ---------- Comum a todas as páginas ---------- */
   function comum() {
     $$("[data-ano]").forEach(function (el) { el.textContent = new Date().getFullYear(); });
+    // Itens escondidos até uma data (ex.: data-desde="2027-01-01")
+    $$("[data-desde]").forEach(function (el) { if (new Date() >= new Date(el.getAttribute("data-desde") + "T00:00")) el.hidden = false; });
 
     // Cards dos ministérios: se a foto não existir, fica o fundo dourado com o ícone
     $$("img[data-min-foto]").forEach(function (img) {
@@ -172,6 +174,8 @@
       { id: "oracao", titulo: "Encontro de oração", d: proxDiaSemana(5, 20, 2), hora: "20h", desc: "Termine a semana em oração com a gente." },
       { id: "jovens", titulo: "Arena UFC", d: mensal(ultimo(6), 20), hora: "20h", desc: "Culto de jovens no último sábado do mês: louvor, Palavra e amizade para a juventude." }
     ];
+    // Em pausa: Macrocélula e Arena UFC (não haverá a de 26/12/2026) só voltam à agenda em 2027
+    lista = lista.filter(function (e) { return (e.id !== "macrocelula" && e.id !== "jovens") || now.getFullYear() >= 2027; });
     lista.sort(function (a, b) { return a.d - b.d; });
     return lista;
   }
@@ -1122,6 +1126,29 @@
       return fetch(API + caminho, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) })
         .then(function (r) { return r.json(); }).then(function (j) { if (!j || !j.ok) throw new Error((j && j.erro) || "erro"); return j; });
     }
+    function comPrazo(promessa, ms) {
+      return new Promise(function (ok, erro) {
+        var t = setTimeout(function () { erro(new Error("demorou")); }, ms);
+        Promise.resolve(promessa).then(function (v) { clearTimeout(t); ok(v); }, function (e) { clearTimeout(t); erro(e); });
+      });
+    }
+    // Conta para a equipe em que etapa falhou e em qual navegador (sem nada que identifique a pessoa)
+    function navegador() {
+      var u = navigator.userAgent;
+      var nome = /SamsungBrowser/.test(u) ? "Samsung Internet" : /MiuiBrowser|XiaoMi/.test(u) ? "Xiaomi" : /HuaweiBrowser|HMSCore/.test(u) ? "Huawei"
+        : /OPR\//.test(u) ? "Opera" : /EdgA?\//.test(u) ? "Edge" : /Firefox\//.test(u) ? "Firefox" : /; wv\)/.test(u) ? "WebView (app)" : /Chrome\//.test(u) ? "Chrome" : /Safari\//.test(u) ? "Safari" : "outro";
+      var so = (u.match(/Android [0-9]+/) || u.match(/iPhone OS [0-9]+/) || ["outro"])[0];
+      return nome + " · " + so + (instalado ? " · app" : "");
+    }
+    function avisarFalha(etapa, e) {
+      try {
+        if (!navigator.sendBeacon) return;
+        var erro = (e && (e.name === "Error" ? e.message : e.name)) || "erro";
+        navigator.sendBeacon(API + "/push/falha", new Blob([JSON.stringify({ etapa: etapa, erro: String(erro).slice(0, 60), navegador: navegador() })], { type: "text/plain" }));
+      } catch (x) {}
+    }
+    // Dentro do WhatsApp, Instagram ou Facebook o navegador não recebe notificações: pede para abrir no Chrome
+    var dentroDeApp = /FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)/.test(navigator.userAgent);
     var registro = suporta ? navigator.serviceWorker.register("/sw.js").then(function () { return navigator.serviceWorker.ready; }) : null;
     var atual = null, topicos = [];
 
@@ -1144,6 +1171,14 @@
     }
     function pintarTodos() {
       cartoes.forEach(function (c) { pintar(c, atual && Notification.permission === "granted" && topicos.indexOf(c.topico) >= 0 ? "ativo" : "inicial"); });
+    }
+    if (dentroDeApp && !ios) {
+      cartoes.forEach(function (c) {
+        c.titulo.textContent = c.t.titulo;
+        c.msg.textContent = "Para ativar, abra o site no Google Chrome: toque nos três pontinhos ⋮ e em Abrir no Chrome.";
+        c.botao.hidden = true;
+      });
+      return;
     }
     // iPhone só recebe notificação com o app instalado na tela de início (iOS 16.4+)
     if (!suporta) { cartoes.forEach(function (c) { if (ios && !instalado) pintar(c, "iphone"); else c.box.hidden = true; }); return; }
@@ -1168,18 +1203,26 @@
           return;
         }
         c.botao.textContent = "Ativando…";
-        Notification.requestPermission().then(function (perm) {
+        // Cada etapa tem prazo: o botão nunca fica preso em "Ativando…"
+        var etapa = "permissao";
+        comPrazo(Notification.requestPermission(), 60000).then(function (perm) {
           if (perm !== "granted") { pintar(c, perm === "denied" ? "bloqueado" : "inicial"); throw new Error("sem-permissao"); }
-          return registro;
+          etapa = "app"; c.botao.textContent = "Preparando o app…";
+          return comPrazo(registro, 45000);
         }).then(function (reg) {
-          return atual || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chave(VAPID) });
+          etapa = "inscricao"; c.botao.textContent = "Ativando…";
+          return atual || comPrazo(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chave(VAPID) }), 30000);
         }).then(function (s) {
-          atual = s;
-          return postar("/push/inscrever", { inscricao: s.toJSON(), topicos: TODOS_TOPICOS });
+          atual = s; etapa = "servidor";
+          return comPrazo(postar("/push/inscrever", { inscricao: s.toJSON(), topicos: TODOS_TOPICOS }), 20000);
         }).then(function (j) { topicos = j.topicos || TODOS_TOPICOS; pintarTodos(); }).catch(function (e) {
           if (e && e.message === "sem-permissao") return;
+          avisarFalha(etapa, e);
           pintarTodos();
-          c.msg.textContent = "Não conseguimos ativar agora. Confira a internet e tente de novo.";
+          c.msg.textContent = etapa === "permissao"
+            ? "O celular não mostrou o pedido de permissão. Confira se apareceu um aviso embaixo da tela ou um sininho na barra de endereço e toque em Permitir."
+            : etapa === "servidor" ? "Não conseguimos falar com o servidor. Confira a internet e toque em Ativar de novo."
+            : "Este navegador não conseguiu ativar. Abra www.gracaevida.com no Google Chrome e toque em Ativar de novo.";
         });
       });
     });
