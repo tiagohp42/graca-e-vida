@@ -3,3 +3,4 @@ node_modules/
 .env.local
 public/
 .env.teste
+ferramentas/cortes/episodios/

@@ -1,0 +1,4 @@
+yt-dlp>=2026.1.1
+faster-whisper>=1.1
+anthropic>=2.21
+opencv-python-headless>=4.9
