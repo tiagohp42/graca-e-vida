@@ -137,6 +137,10 @@ figcaption{font-size:13px;color:var(--texto3);margin-top:10px}
   .hero .foto-hero{width:100%}
   .hero .veu{background:rgba(11,9,7,.72)}
   .hero .wrap{padding-top:64px;padding-bottom:56px}
+  /* Página inicial no celular: foto inteira em cima, texto embaixo (o título não cobre o rosto) */
+  #inicio .foto-hero{height:69vw}
+  #inicio .veu{bottom:auto;height:calc(69vw + 1px);background:linear-gradient(0deg,#0B0907 0%,rgba(11,9,7,.55) 22%,rgba(11,9,7,0) 50%)}
+  #inicio .wrap{padding-top:calc(69vw - 22px);padding-bottom:44px}
 }
 .split{display:flex;flex-wrap:wrap;align-items:center;gap:48px}
 .split > *{min-width:0}
