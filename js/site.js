@@ -169,8 +169,8 @@
     }
     var lista = [
       { id: "culto", titulo: "Culto de celebração", d: proxDiaSemana(0, 19, 2.5), hora: "19h", desc: "Nossa reunião principal: louvor, Palavra e comunhão para toda a família." },
-      { id: "ceia", titulo: "Santa Ceia", d: mensal(primeiro(0), 19, 2.5), hora: "19h", desc: "Todo primeiro domingo do mês, o culto de celebração tem Santa Ceia." },
-      { id: "macrocelula", titulo: "Macrocélula", d: mensal(segundaQuarta, 20), hora: "20h", desc: "Encontro das células, aqui na igreja, na segunda quarta-feira do mês. Traga sempre um prato de alimento." },
+      { id: "ceia", titulo: "Santa Ceia", d: mensal(primeiro(0), 19, 2.5), hora: "19h", desc: "Todo primeiro domingo do mês, o culto de celebração tem Santa Ceia. É dia de mesa: traga alguém com você." },
+      { id: "macrocelula", titulo: "Macrocélula", d: mensal(segundaQuarta, 20), hora: "20h", desc: "Encontro das células, aqui na igreja, na segunda quarta-feira do mês. Mesa posta para todos: traga um prato de alimento e alguém com você." },
       { id: "oracao", titulo: "Encontro de oração", d: proxDiaSemana(5, 20, 2), hora: "20h", desc: "Termine a semana em oração com a gente." },
       { id: "jovens", titulo: "Arena UFC", d: mensal(ultimo(6), 20), hora: "20h", desc: "Culto de jovens no último sábado do mês: louvor, Palavra e amizade para a juventude." }
     ];
