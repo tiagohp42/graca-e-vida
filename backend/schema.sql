@@ -664,3 +664,6 @@ CREATE TABLE IF NOT EXISTS visitas_dia (
   pelo_app      int NOT NULL DEFAULT 0,  -- páginas abertas pelo app instalado
   PRIMARY KEY (data, pagina)
 );
+
+-- Graça Diária: versão da Bíblia (opcional, ex.: NVT, ARC). Migração em backend/migracoes/0014_devocional_versao.sql
+ALTER TABLE devocionais ADD COLUMN IF NOT EXISTS versao text;

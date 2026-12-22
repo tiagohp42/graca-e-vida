@@ -12,6 +12,8 @@
   function partes(iso) { var p = iso.split("-"); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); }
   function dataLonga(iso) { var d = partes(iso); return DIAS[d.getUTCDay()] + ", " + d.getUTCDate() + " de " + MESES[d.getUTCMonth()]; }
   function dataCurta(iso) { var d = partes(iso); return d.getUTCDate() + " de " + MESES[d.getUTCMonth()]; }
+  // Referência do versículo; a versão da Bíblia só aparece quando foi preenchida
+  function comVersao(v) { return v.versiculo_ref + (v.versao ? " (" + v.versao + ")" : ""); }
   // Texto com parágrafos (linha em branco separa) — sempre como texto, nunca HTML
   function paragrafos(el, texto) {
     el.textContent = "";
@@ -48,7 +50,7 @@
       $("[data-gd-dia]").textContent = dataLonga(v.data);
       $("[data-gd-titulo]").textContent = v.titulo;
       $("[data-gd-versiculo]").textContent = "“" + v.versiculo + "”";
-      $("[data-gd-ref]").textContent = v.versiculo_ref;
+      $("[data-gd-ref]").textContent = comVersao(v);
       pintarReflexao();
       mostrarBloco("[data-gd-bloco-oracao]", v.oracao, "[data-gd-oracao]");
       mostrarBloco("[data-gd-bloco-pergunta]", v.pergunta, "[data-gd-pergunta]");
@@ -150,7 +152,7 @@
       ctx.fillStyle = "#FFFFFF";
       linhas.forEach(function (l) { ctx.fillText(l, W / 2, y); y += tam * 1.28; });
       ctx.fillStyle = "#E1C66A"; ctx.font = '600 34px "Montserrat", sans-serif';
-      ctx.fillText(atual.versiculo_ref, W / 2, y + 30);
+      ctx.fillText(comVersao(atual), W / 2, y + 30);
       ctx.fillStyle = "rgba(255,255,255,.75)"; ctx.font = '600 28px "Montserrat", sans-serif';
       ctx.fillText("gracaevida.com/devocional", W / 2, H - (formato === "story" ? 150 : 100));
       return new Promise(function (ok) { cv.toBlob(ok, "image/png"); });

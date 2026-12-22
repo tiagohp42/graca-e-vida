@@ -331,9 +331,9 @@ const HOJE_SP = "(now() AT TIME ZONE 'America/Sao_Paulo')::date";
 // Publicado = agendado e já no dia (horário de Brasília). Usado em todo lugar que mostra devocional ao público.
 const SQL_PUBLICADO = `situacao = 'agendado' AND (data < ${HOJE_SP} OR (data = ${HOJE_SP} AND (now() AT TIME ZONE 'America/Sao_Paulo')::time >= '06:00'))`;
 const SQL_DEVOCIONAL = `SELECT to_char(data, 'YYYY-MM-DD') AS data, titulo, versiculo_ref, versiculo, reflexao, oracao, pergunta, desafio,
-  leituras, quiz_pergunta, quiz_opcao_a, quiz_opcao_b, quiz_opcao_c, quiz_correta, quiz_explicacao, tema, autor FROM devocionais`;
+  leituras, quiz_pergunta, quiz_opcao_a, quiz_opcao_b, quiz_opcao_c, quiz_correta, quiz_explicacao, tema, autor, versao FROM devocionais`;
 const SQL_DEVOCIONAL_ADMIN = `SELECT id::text, to_char(data, 'YYYY-MM-DD') AS data, titulo, versiculo_ref, versiculo, reflexao, oracao, pergunta, desafio,
-  leituras, quiz_pergunta, quiz_opcao_a, quiz_opcao_b, quiz_opcao_c, quiz_correta, quiz_explicacao, tema, autor,
+  leituras, quiz_pergunta, quiz_opcao_a, quiz_opcao_b, quiz_opcao_c, quiz_correta, quiz_explicacao, tema, autor, versao,
   (${SQL_PUBLICADO}) AS publicado,
   situacao, criado_por, atualizado_por, atualizado_em FROM devocionais`;
 
@@ -1110,6 +1110,7 @@ app.post("/admin/devocionais", podeDevocionais, async (c) => {
     titulo: txt(d.titulo, 120), versiculo_ref: txt(d.versiculo_ref, 80), versiculo: txt(d.versiculo, 1200),
     reflexao: txt(d.reflexao, 6000), oracao: txt(d.oracao, 1500) || null, pergunta: txt(d.pergunta, 400) || null, desafio: txt(d.desafio, 400) || null,
     leituras: txt(d.leituras, 300) || null, tema: txt(d.tema, 60) || null, autor: txt(d.autor, 80) || null,
+    versao: txt(d.versao, 20) || null,
   };
   // Graça Quiz (opcional): com pergunta, precisa das 3 opções e da certa; sem pergunta, fica tudo vazio
   const quiz = {
@@ -1124,21 +1125,21 @@ app.post("/admin/devocionais", podeDevocionais, async (c) => {
   // Seg a sex é o compromisso; sábado e domingo são aceitos como postagem extra (livre).
   const id = txt(d.id, 20);
   const valores = [dia, campos.titulo, campos.versiculo_ref, campos.versiculo, campos.reflexao, campos.oracao, campos.pergunta, campos.desafio, situacao, a.email,
-    campos.leituras, quiz.pergunta, quiz.a, quiz.b, quiz.c, quiz.correta, quiz.explicacao, campos.tema, campos.autor];
+    campos.leituras, quiz.pergunta, quiz.a, quiz.b, quiz.c, quiz.correta, quiz.explicacao, campos.tema, campos.autor, campos.versao];
   try {
     let linha: { id: string } | undefined;
     if (/^\d+$/.test(id)) {
       ({ rows: [linha] } = await pool.query(
         `UPDATE devocionais SET data=$1, titulo=$2, versiculo_ref=$3, versiculo=$4, reflexao=$5, oracao=$6, pergunta=$7, desafio=$8,
            situacao=$9, atualizado_por=$10, atualizado_em=now(), leituras=$11, quiz_pergunta=$12, quiz_opcao_a=$13, quiz_opcao_b=$14,
-           quiz_opcao_c=$15, quiz_correta=$16, quiz_explicacao=$17, tema=$18, autor=$19 WHERE id = $20 RETURNING id`, [...valores, id],
+           quiz_opcao_c=$15, quiz_correta=$16, quiz_explicacao=$17, tema=$18, autor=$19, versao=$20 WHERE id = $21 RETURNING id`, [...valores, id],
       ));
       if (!linha) return c.json({ ok: false, erro: "nao-encontrado" }, 404);
     } else {
       ({ rows: [linha] } = await pool.query(
         `INSERT INTO devocionais (data, titulo, versiculo_ref, versiculo, reflexao, oracao, pergunta, desafio, situacao, criado_por,
-           leituras, quiz_pergunta, quiz_opcao_a, quiz_opcao_b, quiz_opcao_c, quiz_correta, quiz_explicacao, tema, autor)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`, valores,
+           leituras, quiz_pergunta, quiz_opcao_a, quiz_opcao_b, quiz_opcao_c, quiz_correta, quiz_explicacao, tema, autor, versao)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id`, valores,
       ));
     }
     await registrar(a, situacao === "agendado" ? "agendou Graça Diária" : "salvou rascunho da Graça Diária", campos.titulo, { data: dia, devocional: linha!.id });

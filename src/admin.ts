@@ -420,7 +420,7 @@ type Devocional = {
   id: string; data: string; titulo: string; versiculo_ref: string; versiculo: string; reflexao: string;
   oracao: string | null; pergunta: string | null; desafio: string | null; situacao: string; criado_por: string; atualizado_por: string | null;
   leituras: string | null; quiz_pergunta: string | null; quiz_opcao_a: string | null; quiz_opcao_b: string | null; quiz_opcao_c: string | null;
-  quiz_correta: string | null; quiz_explicacao: string | null; tema: string | null; autor: string | null; publicado: boolean;
+  quiz_correta: string | null; quiz_explicacao: string | null; tema: string | null; autor: string | null; versao: string | null; publicado: boolean;
 };
 const CAMPOS_DEV = ["titulo", "versiculo_ref", "versiculo", "reflexao", "oracao", "pergunta", "desafio", "leituras",
   "quiz_pergunta", "quiz_opcao_a", "quiz_opcao_b", "quiz_opcao_c", "quiz_correta", "quiz_explicacao", "tema", "autor"] as const;
@@ -656,7 +656,7 @@ function preencherDev(dia: string) {
   const diaForm = dia || diasSemDevocional(1)[0] || "";
   set("id", v?.id); set("data", diaForm);
   $("[data-dev-ia-res]").hidden = true;
-  if (v) CAMPOS_DEV.forEach((k) => set(k, v[k]));
+  if (v) { CAMPOS_DEV.forEach((k) => set(k, v[k])); set("versao", v.versao); }
   else { set("autor", "Felipe Souza"); set("tema", diaForm ? temaDoDia(diaForm) : ""); }
   dicaSazonal(diaForm);
   avisoFds(diaForm);
@@ -758,7 +758,7 @@ $("[data-dev-previa]").addEventListener("click", () => {
   const par = (t: string) => t.split(/\n{2,}/).map((p) => "<p>" + p.replace(/\n/g, "<br>") + "</p>").join("");
   const corpo = $("[data-ficha-corpo]", ficha);
   corpo.innerHTML = '<div class="previa-dev"><p class="msg">Prévia · ' + esc(diaBonito(String(fd.get("data") || hojeSP))) + "</p><h3>" + g("titulo") + "</h3>" +
-    "<blockquote>“" + g("versiculo") + "”<cite>" + g("versiculo_ref") + "</cite></blockquote>" + par(g("reflexao")) +
+    "<blockquote>“" + g("versiculo") + "”<cite>" + g("versiculo_ref") + (g("versao") ? " (" + g("versao") + ")" : "") + "</cite></blockquote>" + par(g("reflexao")) +
     (g("oracao") ? "<h4>Oração</h4>" + par(g("oracao")) : "") + (g("pergunta") ? "<h4>Para conversar em família ou na célula</h4><p>" + g("pergunta") + "</p>" : "") +
     (g("desafio") ? "<h4>Desafio do dia</h4><p>" + g("desafio") + "</p>" : "") +
     (g("leituras") ? "<h4>Leituras do dia</h4><ul>" + g("leituras").split(";").map((l) => l.trim()).filter(Boolean).map((l) => "<li>☐ " + l + "</li>").join("") + "</ul>" : "") +
