@@ -7,7 +7,7 @@
 <title>Painel do ministério · Comunidade Graça e Vida</title>
 <meta name="theme-color" content="#0B0907">
 <link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Montserrat:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,500;1,800&family=Mrs+Saint+Delafield&family=Caveat:wght@600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,500&family=Cormorant+Garamond:wght@600;700&family=Montserrat:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,500;1,800&family=Mrs+Saint+Delafield&family=Caveat:wght@600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/site.css">
 <style>
   body{background:var(--creme);margin:0}
@@ -16,7 +16,7 @@
   .adm-cab img{height:44px;width:auto;display:block}
   .adm-cab .btn-claro{min-height:42px;padding:10px 16px}
   .adm{max-width:1100px;margin:0 auto;padding:36px 16px 64px}
-  .adm h1{font-family:var(--serif);font-size:38px;line-height:1.1;margin:0 0 6px;color:var(--texto)}
+  .adm h1{font-family:var(--serif);font-size-adjust:.468;font-size:38px;line-height:1.1;margin:0 0 6px;color:var(--texto)}
   .adm .titulo{margin-bottom:24px}
   .adm .titulo.so-login{text-align:center}
   .adm form.login{max-width:400px;margin:0 auto;display:flex;flex-direction:column;gap:12px;background:#fff;padding:28px;border-radius:14px;border:1px solid var(--borda);box-shadow:0 10px 30px rgba(23,18,13,.06)}
@@ -36,7 +36,7 @@
   .adm .link-btn{background:none;border:0;padding:4px;font:inherit;font-size:14px;color:var(--ouro-escuro);text-decoration:underline;cursor:pointer}
   .adm .equipe{display:grid;gap:18px}
   .adm .cartao{background:#fff;border:1px solid var(--borda);border-radius:12px;padding:18px}
-  .adm .cartao h2{font-family:var(--serif);font-size:26px;margin:0 0 10px}
+  .adm .cartao h2{font-family:var(--serif);font-size-adjust:.468;font-size:26px;margin:0 0 10px}
   .adm .novo-link{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
   .adm .novo-link input{flex:1 1 280px;min-width:0;font-size:13px}
   .adm .cartao table td,.adm .cartao table th{padding:8px 10px}
@@ -61,7 +61,7 @@
   .cri-painel{background:#fff;border:1px solid var(--borda);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
   .cri-painel > div:not(.cri-op){display:flex;flex-direction:column;gap:12px}
   .cri-painel > div[hidden]{display:none}
-  .cri h3{font-family:var(--sans);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ouro-escuro);margin:6px 0 -4px}
+  .cri h3{font-family:var(--sans);font-size-adjust:none;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ouro-escuro);margin:6px 0 -4px}
   .cri .campo{display:flex;flex-direction:column;gap:5px;min-width:0;font-size:13px;font-weight:600;color:var(--texto2)}
   .cri .campo small{font-weight:400;color:var(--texto3);font-size:12px}
   .cri .campo input:not([type=range]):not([type=file]),.cri .campo textarea{font:inherit;font-weight:400;font-size:15px;color:var(--texto);width:100%}
@@ -108,7 +108,7 @@
   dialog.ficha{border:0;border-radius:16px;padding:0;width:min(640px,calc(100vw - 24px));max-height:calc(100vh - 32px);box-shadow:0 20px 60px rgba(0,0,0,.35)}
   dialog.ficha::backdrop{background:rgba(11,9,7,.55)}
   dialog.ficha .topo-ficha{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid #eee4d2;position:sticky;top:0;background:#fff}
-  dialog.ficha h2{font-family:var(--serif);font-size:24px;margin:0}
+  dialog.ficha h2{font-family:var(--serif);font-size-adjust:.468;font-size:24px;margin:0}
   dialog.ficha .corpo{padding:6px 18px 4px}
   /* Graça Diária */
   .adm table.cartoes tr.hoje{background:#fff8e6}
@@ -165,11 +165,11 @@
   .adm .dev-ia-res .aviso-ia{color:#8a3b12}
   .adm [data-form-dev] .dev-sub .opc{font-family:var(--fonte-corpo,inherit);font-size:.8rem;font-weight:400}
   .adm .tag.est-vazio{background:#f3efe7;color:#8a7f70}
-  .previa-dev h3{font-family:var(--serif);font-size:30px;line-height:1.15;margin:4px 0 12px}
+  .previa-dev h3{font-family:var(--serif);font-size-adjust:.468;font-size:30px;line-height:1.15;margin:4px 0 12px}
   .previa-dev h4{margin:18px 0 6px;font-size:15px;color:var(--ouro-escuro)}
   .previa-dev p{margin:0 0 12px;line-height:1.7}
-  .previa-dev blockquote{margin:0 0 16px;padding:14px 16px;background:#faf5ea;border-left:4px solid var(--ouro);border-radius:8px;font-family:var(--serif);font-size:20px;line-height:1.45}
-  .previa-dev cite{display:block;margin-top:8px;font-family:var(--sans);font-style:normal;font-size:13px;font-weight:700;color:var(--ouro-escuro)}
+  .previa-dev blockquote{margin:0 0 16px;padding:14px 16px;background:#faf5ea;border-left:4px solid var(--ouro);border-radius:8px;font-family:var(--serif);font-size-adjust:.468;font-size:20px;line-height:1.45}
+  .previa-dev cite{display:block;margin-top:8px;font-family:var(--sans);font-size-adjust:none;font-style:normal;font-size:13px;font-weight:700;color:var(--ouro-escuro)}
   dialog.ficha .tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;background:#efe6d2;white-space:nowrap}
   dialog.ficha .ficha-dados{display:grid;grid-template-columns:150px 1fr;gap:8px 14px;margin:8px 0 14px;font-size:15px}
   dialog.ficha dt{font-weight:700;color:var(--texto2)}
@@ -323,7 +323,7 @@
   .adm .fin-barra{display:inline-block;height:8px;border-radius:4px;vertical-align:middle;margin-left:6px}
   .adm .fin-relatorio{background:#fff;border:1px solid #eee4d2;border-radius:12px;padding:16px 18px;margin:10px 0}
   @media (max-width:560px){.adm .fin-relatorio{padding:12px 10px;overflow-x:auto;max-width:calc(100vw - 72px)}.adm .fin-relatorio table{font-size:12.5px}.adm .fin-relatorio th,.adm .fin-relatorio td{padding:4px 3px}.adm .fin-relatorio td.valor,.adm .fin-relatorio th.valor{white-space:normal}.adm .fin-contagem th,.adm .fin-contagem td{padding:4px 2px;font-size:14px}.adm .fin-contagem td input{font-size:16px;min-width:0}}
-  .adm .fin-relatorio h3{font-family:var(--serif);font-size:24px;margin:0 0 2px}
+  .adm .fin-relatorio h3{font-family:var(--serif);font-size-adjust:.468;font-size:24px;margin:0 0 2px}
   .adm .fin-relatorio h4{margin:18px 0 6px;font-size:15px;text-transform:uppercase;letter-spacing:.04em;color:#4A3F33}
   .adm .fin-relatorio table{width:100%;border-collapse:collapse;font-size:14px}
   .adm .fin-relatorio th,.adm .fin-relatorio td{padding:5px 6px;border-bottom:1px solid #f1e9d9;text-align:left}
