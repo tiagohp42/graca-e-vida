@@ -415,7 +415,7 @@ setInterval(async () => {
   location.href = BASE;
 }, 60 * 1000);
 
-/* ---------- Graça Diária (compromisso de segunda a sexta; sábado e domingo como postagem extra) ---------- */
+/* ---------- Graça Diária (todos os dias desde 27/12/2026; antes, seg a sex e sábado/domingo como postagem extra) ---------- */
 type Devocional = {
   id: string; data: string; titulo: string; versiculo_ref: string; versiculo: string; reflexao: string;
   oracao: string | null; pergunta: string | null; desafio: string | null; situacao: string; criado_por: string; atualizado_por: string | null;
@@ -427,6 +427,8 @@ const CAMPOS_DEV = ["titulo", "versiculo_ref", "versiculo", "reflexao", "oracao"
 const formDev = $<HTMLFormElement>("[data-form-dev]");
 let devocionais: Devocional[] = [];
 let hojeSP = "";
+// A partir deste dia a Graça Diária sai todos os dias, inclusive sábado e domingo
+const INICIO_DIARIO = "2026-12-27";
 const DIA_SEMANA = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 const diaBonito = (iso: string) => { const [a, m, d] = iso.split("-").map(Number); const dt = new Date(Date.UTC(a, m - 1, d)); return DIA_SEMANA[dt.getUTCDay()] + ", " + String(d).padStart(2, "0") + "/" + String(m).padStart(2, "0"); };
 function situacaoDev(v?: Devocional): [string, string] {
@@ -444,7 +446,7 @@ async function carregarDevocionais() {
     const passados = devocionais.filter((v) => v.data < hojeSP).sort((a, b) => b.data.localeCompare(a.data));
     const linha = (v: Devocional) => {
       const [t, c] = situacaoDev(v);
-      return '<tr data-dev-dia="' + v.data + '" tabindex="0"' + (v.data === hojeSP ? ' class="hoje"' : "") + '><td data-rotulo="Dia">' + diaBonito(v.data) + (v.data === hojeSP ? " · hoje" : "") + (ehFds(v.data) ? " ✨ extra" : "") +
+      return '<tr data-dev-dia="' + v.data + '" tabindex="0"' + (v.data === hojeSP ? ' class="hoje"' : "") + '><td data-rotulo="Dia">' + diaBonito(v.data) + (v.data === hojeSP ? " · hoje" : "") + (ehExtra(v.data) ? " ✨ extra" : "") +
         '</td><td data-rotulo="Situação"><span class="tag est-' + c + '">' + t + '</span></td><td data-rotulo="Título">' + esc(v.titulo) + "</td></tr>";
     };
     $("[data-dev-lista]").innerHTML = passados.length
@@ -460,35 +462,36 @@ async function carregarDevocionais() {
     $("[data-dev-prog-lista]").innerHTML = proximos.length
       ? proximos.map((v) => {
           const [t, c] = situacaoDev(v);
-          return '<li><button type="button" data-dev-dia="' + v.data + '"><span class="qd">' + diaBonito(v.data) + (v.data === hojeSP ? " · hoje" : "") + (ehFds(v.data) ? " ✨" : "") +
+          return '<li><button type="button" data-dev-dia="' + v.data + '"><span class="qd">' + diaBonito(v.data) + (v.data === hojeSP ? " · hoje" : "") + (ehExtra(v.data) ? " ✨" : "") +
             '</span><span class="tag est-' + c + '">' + t + '</span><span class="t">' + esc(v.titulo) + "</span></button></li>";
         }).join("")
       : '<li class="msg">Nenhuma Graça Diária programada. Toque em "Escrever nova Graça Diária" para agendar a próxima.</li>';
     const falta = diasSemDevocional(5);
     $("[data-dev-falta]").hidden = !falta.length;
     $("[data-dev-falta]").innerHTML = falta.length
-      ? "Faltam nos próximos dias úteis: " + falta.map((d) => '<button type="button" data-dev-escrever="' + d + '">' + diaCurto(d) + "</button>").join(", ")
+      ? "Faltam nos próximos dias: " + falta.map((d) => '<button type="button" data-dev-escrever="' + d + '">' + diaCurto(d) + "</button>").join(", ")
       : "";
     pintarCalendario();
+    // "Postar extra (sáb/dom)" só existe até 26/12/2026: depois, sábado e domingo são dias normais
+    $("[data-dev-extra]").hidden = !proximoFdsLivre();
     status.textContent = agendados ? agendados + (agendados === 1 ? " Graça Diária agendada" : " Graças Diárias agendadas") + " a partir de hoje." : "";
   } catch { status.textContent = "Não conseguimos carregar a Graça Diária agora. Tente de novo."; }
 }
 $("[data-dev-nova]").addEventListener("click", () => preencherDev(""));
-// Postagem extra: o próximo sábado ou domingo (a partir de hoje) que ainda está livre
+// Postagem extra (só até 26/12/2026): o próximo sábado ou domingo (a partir de hoje) que ainda está livre
 function proximoFdsLivre(): string {
   let d = hojeSP;
-  for (let i = 0; i < 60; i++, d = somaDias(d, 1)) if (ehFds(d) && !devocionais.some((v) => v.data === d)) return d;
+  for (let i = 0; i < 60; i++, d = somaDias(d, 1)) if (ehExtra(d) && !devocionais.some((v) => v.data === d)) return d;
   return "";
 }
 $("[data-dev-extra]").addEventListener("click", () => preencherDev(proximoFdsLivre()));
-// Próximos dias úteis (a partir de hoje) que ainda não têm Graça Diária, até `n` dias
+// Próximos dias (a partir de hoje) que ainda não têm Graça Diária, até `n` dias (antes de 27/12/2026, só seg a sex)
 function diasSemDevocional(n: number): string[] {
   const r: string[] = [];
   if (!hojeSP) return r;
   let d = hojeSP;
   for (let i = 0; i < 21 && r.length < n; i++, d = somaDias(d, 1)) {
-    const w = diaSemana(d);
-    if (w !== 0 && w !== 6 && !devocionais.some((v) => v.data === d)) r.push(d);
+    if (!ehExtra(d) && !devocionais.some((v) => v.data === d)) r.push(d);
   }
   return r;
 }
@@ -497,7 +500,7 @@ $("[data-dev-prog]").addEventListener("click", (e) => {
   if (b) preencherDev(b.dataset.devDia || b.dataset.devEscrever!);
 });
 
-/* Calendário do mês: dias coloridos pela situação (fim de semana = postagem extra); tocar num dia abre o formulário */
+/* Calendário do mês: dias coloridos pela situação (fim de semana antes de 27/12/2026 = postagem extra); tocar num dia abre o formulário */
 let mesCal = "";
 const MESES_CAL = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 async function pintarCalendario() {
@@ -513,7 +516,7 @@ async function pintarCalendario() {
   for (let i = 0; i < primeiro; i++) html += '<span class="cal-dia fora"></span>';
   for (let d = 1; d <= dias; d++) {
     const iso = mesCal + "-" + String(d).padStart(2, "0"), dow = (primeiro + d - 1) % 7, v = porDia.get(iso);
-    const fds = dow === 0 || dow === 6;
+    const fds = (dow === 0 || dow === 6) && iso < INICIO_DIARIO; // fim de semana só é "extra" antes de 27/12/2026
     const cls = (fds ? "fds " : "") + (!v ? (iso >= hojeSP && !fds ? "vazio" : "") : (v.situacao === "rascunho" ? "ras" : v.publicado ? "pub" : "ag") + (fds ? " extra" : ""));
     const esp = especiaisDoDia(iso);
     const tip = (!v ? (fds ? "Livre para postagem extra" : "Sem Graça Diária") : (fds ? "✨ Extra: " : "") + v.titulo + " (" + situacaoDev(v)[0] + ")") + esp.map((x) => " · " + x.nome).join("");
@@ -557,8 +560,8 @@ function temaSugerido(iso: string): string {
   return "";
 }
 /* Datas especiais do ano (cristãs e do calendário brasileiro), com sugestão de tema e de texto.
-   A Graça Diária sai de segunda a sexta: data no fim de semana vira sugestão para a sexta antes
-   (ou a segunda depois, no Advento, que começa no domingo). */
+   Desde 27/12/2026 a Graça Diária sai todos os dias, e a data fica no próprio dia. Antes disso, data no fim de semana
+   virava sugestão para a sexta antes (ou a segunda depois, no Advento, que começa no domingo). */
 type DataEspecial = { quando: string; dia: string; nome: string; tema: string; ideia: string };
 const isoUTC = (d: Date) => d.toISOString().slice(0, 10);
 const somaDias = (iso: string, n: number) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return isoUTC(d); };
@@ -575,6 +578,7 @@ function enesimo(ano: number, mes: number, semana: number, n: number): string {
 }
 const dd = (ano: number, mes: number, dia: number) => ano + "-" + String(mes).padStart(2, "0") + "-" + String(dia).padStart(2, "0");
 function paraDiaUtil(iso: string, depois = false): string {
+  if (iso >= INICIO_DIARIO) return iso;
   const w = diaSemana(iso);
   if (w === 6) return somaDias(iso, depois ? 2 : -1);
   if (w === 0) return somaDias(iso, depois ? 1 : -2);
@@ -626,11 +630,12 @@ function dicaSazonal(iso: string) {
 }
 const temaDoDia = (iso: string) => temaSugerido(iso) || (especiaisDoDia(iso)[0]?.tema ?? "");
 
-// Sábado e domingo não têm Graça Diária: avisa na hora e oferece a sexta antes ou a segunda depois
+// Até 26/12/2026, sábado e domingo eram postagem extra (livre). Desde 27/12/2026, todo dia vale igual.
 const ehFds = (iso: string) => !!iso && (diaSemana(iso) === 0 || diaSemana(iso) === 6);
+const ehExtra = (iso: string) => ehFds(iso) && iso < INICIO_DIARIO;
 function avisoFds(dia: string) {
   const el = $("[data-dev-fds]");
-  el.hidden = !ehFds(dia);
+  el.hidden = !ehExtra(dia);
   el.textContent = el.hidden ? "" : "✨ Postagem extra: " + (diaSemana(dia) === 6 ? "sábado" : "domingo") +
     " é livre (o compromisso é de segunda a sexta). Ela também vai ao ar às 6h e não conta para a sequência de leitura.";
 }
@@ -652,7 +657,7 @@ function preencherDev(dia: string) {
   formDev.reset();
   const f = formDev.elements;
   const set = (n: string, val: unknown) => { (f.namedItem(n) as HTMLInputElement).value = val == null ? "" : String(val); };
-  // "Escrever nova" já sugere o próximo dia útil que está faltando
+  // "Escrever nova" já sugere o próximo dia que está faltando
   const diaForm = dia || diasSemDevocional(1)[0] || "";
   set("id", v?.id); set("data", diaForm);
   $("[data-dev-ia-res]").hidden = true;
@@ -688,7 +693,7 @@ async function salvarDev(situacao: "rascunho" | "agendado") {
   const fd = new FormData(formDev);
   const dados: Record<string, unknown> = Object.fromEntries(fd.entries());
   dados.situacao = situacao;
-  if (situacao === "agendado" && !confirm("Agendar esta " + (ehFds(String(dados.data)) ? "postagem extra" : "Graça Diária") + "? Ela aparece no site em " + diaBonito(String(dados.data)).toLowerCase() + ", às 6h.")) return;
+  if (situacao === "agendado" && !confirm("Agendar esta " + (ehExtra(String(dados.data)) ? "postagem extra" : "Graça Diária") + "? Ela aparece no site em " + diaBonito(String(dados.data)).toLowerCase() + ", às 6h.")) return;
   status.textContent = "Salvando…"; msgDev("");
   try {
     const { id } = await api("/admin/devocionais", { method: "POST", body: JSON.stringify(dados) });

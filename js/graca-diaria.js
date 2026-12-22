@@ -5,6 +5,8 @@
   var C = window.CGV_CONFIG || {};
   var API = String(C.NEON_API_URL || "").replace(/\/$/, "");
   var $ = function (s) { return document.querySelector(s); };
+  // A partir deste dia a Graça Diária sai todos os dias, inclusive sábado e domingo
+  var INICIO_DIARIO = "2026-12-27";
   var DIAS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
   var MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
   var atual = null;
@@ -55,12 +57,12 @@
       mostrarBloco("[data-gd-bloco-oracao]", v.oracao, "[data-gd-oracao]");
       mostrarBloco("[data-gd-bloco-pergunta]", v.pergunta, "[data-gd-pergunta]");
       mostrarBloco("[data-gd-bloco-desafio]", v.desafio, "[data-gd-desafio]");
-      // Aviso: fim de semana, ou link de um dia que não teve Graça Diária
+      // Aviso: link de um dia que não teve Graça Diária, ou fim de semana (só até 26/12/2026; depois sai todo dia)
       var aviso = $("[data-gd-aviso]");
       var dow = partes(j.hoje).getUTCDay();
       if (pedido && pedido > j.hoje) { aviso.textContent = "A Graça Diária de " + dataCurta(pedido) + " ainda não chegou. Esta é a mais recente."; aviso.hidden = false; }
       else if (pedido && pedido !== v.data) { aviso.textContent = "Não teve Graça Diária em " + dataCurta(pedido) + ". Esta é a mais recente antes dessa data."; aviso.hidden = false; }
-      else if (!pedido && v.data !== j.hoje && (dow === 0 || dow === 6)) { aviso.textContent = "Bom fim de semana! A próxima Graça Diária chega na segunda-feira. Enquanto isso, releia a de sexta. ☀️"; aviso.hidden = false; }
+      else if (!pedido && v.data !== j.hoje && j.hoje < INICIO_DIARIO && (dow === 0 || dow === 6)) { aviso.textContent = "Bom fim de semana! A próxima Graça Diária chega na segunda-feira. Enquanto isso, releia a de sexta. ☀️"; aviso.hidden = false; }
       document.title = v.titulo + " · Graça Diária · Comunidade Graça e Vida";
       montarExercicios(v, j);
       // Tema e autor
@@ -387,10 +389,10 @@
   var publicados = [];
   var CONQUISTAS = [
     { id: "primeiro", ico: "🌱", nome: "Semente plantada", txt: "Concluiu a primeira Graça Diária", ok: function (e) { return e.feitos >= 1; } },
-    { id: "tres", ico: "🔥", nome: "Raiz firme", txt: "3 dias úteis seguidos", ok: function (e) { return e.seq >= 3; } },
-    { id: "semana", ico: "📅", nome: "Fiel na semana", txt: "5 dias úteis seguidos", ok: function (e) { return e.seq >= 5; } },
-    { id: "duas", ico: "🏅", nome: "Constante", txt: "10 dias úteis seguidos", ok: function (e) { return e.seq >= 10; } },
-    { id: "mes", ico: "🌳", nome: "Árvore frutífera", txt: "20 dias úteis seguidos", ok: function (e) { return e.seq >= 20; } },
+    { id: "tres", ico: "🔥", nome: "Raiz firme", txt: "3 dias seguidos", ok: function (e) { return e.seq >= 3; } },
+    { id: "semana", ico: "📅", nome: "Fiel na semana", txt: "5 dias seguidos", ok: function (e) { return e.seq >= 5; } },
+    { id: "duas", ico: "🏅", nome: "Constante", txt: "10 dias seguidos", ok: function (e) { return e.seq >= 10; } },
+    { id: "mes", ico: "🌳", nome: "Árvore frutífera", txt: "20 dias seguidos", ok: function (e) { return e.seq >= 20; } },
     { id: "quiz", ico: "🧠", nome: "Conhece a Palavra", txt: "Acertou 5 Graça Quiz", ok: function (e) { return e.quiz >= 5; } },
     { id: "grato", ico: "🙌", nome: "Coração grato", txt: "“Hoje eu agradeço” em 5 dias", ok: function (e) { return e.grato >= 5; } },
     { id: "grifo", ico: "🖍️", nome: "Olhos na Palavra", txt: "Marcou trechos da Palavra em 3 dias", ok: function (e) { return e.grifos >= 3; } }
@@ -404,10 +406,11 @@
       if ((x.gratidao || []).some(function (g) { return g && g.trim(); })) e.grato++;
       if ((x.grifos || []).length) e.grifos++;
     });
-    // Sequência: dias úteis com Graça Diária publicada (sábado, domingo e dias sem devocional não quebram).
-    // A postagem extra de sábado ou domingo é bônus: não conta nem quebra a sequência.
+    // Sequência: dias com Graça Diária publicada, seguidos (dia sem devocional publicado não quebra).
+    // Desde 27/12/2026 todos os dias contam. Antes, só segunda a sexta: a postagem extra de sábado
+    // ou domingo era bônus e não conta nem quebra a sequência.
     // O mais recente pode estar pendente: ainda dá tempo de concluir.
-    var uteis = publicados.filter(function (d) { var w = partes(d).getUTCDay(); return w !== 0 && w !== 6; });
+    var uteis = publicados.filter(function (d) { var w = partes(d).getUTCDay(); return d >= INICIO_DIARIO || (w !== 0 && w !== 6); });
     for (var i = 0; i < uteis.length; i++) {
       if ((dias[uteis[i]] || {}).feito) e.seq++;
       else if (i === 0) continue;
@@ -421,7 +424,8 @@
     var ul = $("[data-gd-medalhas]"); ul.textContent = "";
     var novas = [];
     CONQUISTAS.forEach(function (c) {
-      var tem = c.ok(e);
+      // Medalha conquistada fica para sempre, mesmo se a sequência recomeçar
+      var tem = c.ok(e) || ganhas.indexOf(c.id) >= 0;
       if (tem && ganhas.indexOf(c.id) < 0) { novas.push(c); ganhas.push(c.id); }
       var li = document.createElement("li"); if (tem) li.className = "ganha";
       var ico = document.createElement("span"); ico.className = "m-ico"; ico.setAttribute("aria-hidden", "true"); ico.textContent = c.ico;

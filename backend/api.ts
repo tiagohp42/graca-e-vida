@@ -506,7 +506,7 @@ app.post("/push/inscrever", async (c) => {
     await enviarPush(s, { title: "Notificações ativadas 🔔", body: "Você vai receber a Graça Diária às 6h, os lembretes dos cultos e encontros e os avisos da igreja.", url: "/", tag: "boas-vindas" });
     return c.json({ ok: true, topicos: todos });
   }
-  if (novos.includes("graca-diaria")) await enviarPush(s, { title: "Pronto! 🙌", body: "Você vai receber a Graça Diária às 6h, de segunda a sexta.", url: "/devocional/", tag: "boas-vindas" });
+  if (novos.includes("graca-diaria")) await enviarPush(s, { title: "Pronto! 🙌", body: "Você vai receber a Graça Diária todos os dias, às 6h.", url: "/devocional/", tag: "boas-vindas" });
   if (novos.includes("agenda")) await enviarPush(s, { title: "Lembretes ativados 📅", body: "Avisamos no dia do culto, da oração e dos encontros, e na véspera dos eventos.", url: "/eventos/", tag: "boas-vindas-agenda" });
   return c.json({ ok: true, topicos: todos });
 });
@@ -560,7 +560,7 @@ async function transmitir(topico: string, dia: string, chave: string, dados: Rec
   return res;
 }
 
-// Gatilho agendado da Neon (todo dia, 6h de Brasília: seg a sex e as postagens extras do fim de semana). A Neon remove cabeçalhos x-neon-* de pedidos públicos,
+// Gatilho agendado da Neon (todo dia, 6h de Brasília; só envia se houver Graça Diária agendada para o dia). A Neon remove cabeçalhos x-neon-* de pedidos públicos,
 // então só um disparo de verdade passa pelo parseTriggerDelivery.
 app.post("/push/graca-diaria", async (c) => {
   const disparo = await parseTriggerDelivery(c.req.raw);
@@ -1038,7 +1038,7 @@ const PreenchimentoSchema = z.object({
   correcoes: listaTextos,
   avisos: listaTextos,
 }).refine((d) => d.titulo.trim() && d.reflexao.trim() && d.versiculo_ref.trim(), "faltou título, referência ou reflexão");
-const PROMPT_PREENCHER = `Você ajuda a equipe da Comunidade Graça e Vida (igreja evangélica em Telêmaco Borba, PR) a publicar a "Graça Diária", um devocional curto de segunda a sexta, lido principalmente no celular por irmãos de todas as idades.
+const PROMPT_PREENCHER = `Você ajuda a equipe da Comunidade Graça e Vida (igreja evangélica em Telêmaco Borba, PR) a publicar a "Graça Diária", um devocional diário e curto, lido principalmente no celular por irmãos de todas as idades.
 
 O diácono Felipe manda o texto do devocional como escreveu: às vezes completo, às vezes só um rascunho com título, versículo base e a reflexão. Sua tarefa é transformar esse texto nos campos do formulário.
 
@@ -1122,7 +1122,7 @@ app.post("/admin/devocionais", podeDevocionais, async (c) => {
   const situacao = d.situacao === "agendado" ? "agendado" : "rascunho";
   if (!dia || !campos.titulo || !campos.versiculo_ref || !campos.versiculo || !campos.reflexao) return c.json({ ok: false, erro: "faltam-dados" }, 400);
   if (quiz.pergunta && (!quiz.a || !quiz.b || !quiz.c || !quiz.correta)) return c.json({ ok: false, erro: "quiz-incompleto" }, 400);
-  // Seg a sex é o compromisso; sábado e domingo são aceitos como postagem extra (livre).
+  // Qualquer dia da semana é aceito (desde 27/12/2026 a Graça Diária sai todos os dias).
   const id = txt(d.id, 20);
   const valores = [dia, campos.titulo, campos.versiculo_ref, campos.versiculo, campos.reflexao, campos.oracao, campos.pergunta, campos.desafio, situacao, a.email,
     campos.leituras, quiz.pergunta, quiz.a, quiz.b, quiz.c, quiz.correta, quiz.explicacao, campos.tema, campos.autor, campos.versao];

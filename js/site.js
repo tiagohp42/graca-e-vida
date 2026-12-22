@@ -271,7 +271,7 @@
     fetch(API + "/?acao=devocional").then(function (r) { return r.json(); }).then(function (j) {
       var v = j && j.devocional;
       if (!v) return;
-      // Só mostra a de hoje (no fim de semana, a de sexta com outro rótulo)
+      // Só mostra a de hoje (se a de hoje ainda não saiu, a última, com outro rótulo)
       var p = v.data.split("-"), dow = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay();
       $("[data-gd-home-titulo]").textContent = v.titulo;
       $("[data-gd-home-versiculo]").textContent = "“" + v.versiculo + "”";
@@ -1103,8 +1103,8 @@
      "Desativar" num cartão desliga só o assunto dele; o aparelho tem uma inscrição só. */
   var TODOS_TOPICOS = ["graca-diaria", "agenda", "avisos"];
   var TEXTOS_PUSH = {
-    "graca-diaria": { nome: "a Graça Diária", titulo: "Receba a Graça Diária todo dia", msg: "Um aviso às 6h, de segunda a sexta. Sem cadastro.",
-      ativo: "✅ Graça Diária ativada", ativoMsg: "Você recebe um aviso às 6h, de segunda a sexta." },
+    "graca-diaria": { nome: "a Graça Diária", titulo: "Receba a Graça Diária todo dia", msg: "Um aviso todos os dias, às 6h. Sem cadastro.",
+      ativo: "✅ Graça Diária ativada", ativoMsg: "Você recebe um aviso todos os dias, às 6h." },
     "agenda": { nome: "os lembretes", titulo: "Não perca nenhum encontro", msg: "No dia do culto e dos encontros, e na véspera dos eventos.",
       ativo: "✅ Você não vai perder nenhum encontro", ativoMsg: "Avisamos no dia do culto, da oração e dos encontros, e na véspera dos eventos." }
   };
