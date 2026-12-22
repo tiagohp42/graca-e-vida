@@ -758,7 +758,7 @@ $("[data-dev-previa]").addEventListener("click", () => {
   const par = (t: string) => t.split(/\n{2,}/).map((p) => "<p>" + p.replace(/\n/g, "<br>") + "</p>").join("");
   const corpo = $("[data-ficha-corpo]", ficha);
   corpo.innerHTML = '<div class="previa-dev"><p class="msg">Prévia · ' + esc(diaBonito(String(fd.get("data") || hojeSP))) + "</p><h3>" + g("titulo") + "</h3>" +
-    "<blockquote>“" + g("versiculo") + "”<cite>" + g("versiculo_ref") + " (NVT)</cite></blockquote>" + par(g("reflexao")) +
+    "<blockquote>“" + g("versiculo") + "”<cite>" + g("versiculo_ref") + "</cite></blockquote>" + par(g("reflexao")) +
     (g("oracao") ? "<h4>Oração</h4>" + par(g("oracao")) : "") + (g("pergunta") ? "<h4>Para conversar em família ou na célula</h4><p>" + g("pergunta") + "</p>" : "") +
     (g("desafio") ? "<h4>Desafio do dia</h4><p>" + g("desafio") + "</p>" : "") +
     (g("leituras") ? "<h4>Leituras do dia</h4><ul>" + g("leituras").split(";").map((l) => l.trim()).filter(Boolean).map((l) => "<li>☐ " + l + "</li>").join("") + "</ul>" : "") +
