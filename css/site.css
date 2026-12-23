@@ -731,3 +731,26 @@ body.menu-aberto .wa-flutuante{display:none}
 
 /* Playfair é mais larga que a fonte anterior: título de seção um pouco menor no celular */
 @media (max-width:480px){.h-sec{font-size:clamp(25px,7.55vw,32px)}}
+
+/* Página /app: instalar o app e ativar os avisos */
+.app-passos{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:22px;padding-top:clamp(40px,6vw,72px);padding-bottom:clamp(32px,5vw,56px)}
+.app-passo{background:#fff;border-radius:18px;padding:24px;box-shadow:0 6px 18px rgba(23,18,13,.06);display:flex;flex-direction:column;gap:14px}
+.app-passo h2{font-size:28px;line-height:1.1}
+.app-num{font-size:12px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:var(--ouro-escuro);margin:0}
+.app-caixa{display:flex;flex-direction:column;gap:10px}
+.app-caixa[hidden]{display:none}
+.app-caixa ol,.app-caixa ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;line-height:1.45}
+.app-caixa svg{vertical-align:-4px}
+.app-caixa p{margin:0}
+.app-so{font-size:13px;font-weight:800;color:var(--texto2);text-transform:uppercase;letter-spacing:.12em}
+.app-botao{align-self:flex-start;min-height:52px;font-size:17px}
+.app-ok{background:#EEF7EF;border-radius:12px;padding:14px 16px}
+.app-alerta{background:#FAF3DF;border:1px solid #E8D9A8;border-radius:12px;padding:14px 16px}
+.app-pc{align-items:center;text-align:center}
+.app-pc img{width:min(260px,80%);height:auto;border-radius:12px;border:1px solid #eee3cc}
+.app-passo .gd-push{margin:0}
+.app-beneficios{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+.app-beneficios div{background:#fff;border-radius:14px;padding:18px 20px;line-height:1.45;color:#4A4036}
+.app-beneficios b{display:block;font-size:17px;color:var(--texto);margin-bottom:4px}
+.app-indicar{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;background:var(--preto);color:#fff;border-radius:16px;padding:20px 22px}
+.app-indicar p{margin:0;flex:1 1 280px}

@@ -2456,7 +2456,7 @@ $("[data-lista-avisos]").addEventListener("click", async (e) => {
 const NOME_PAGINA: Record<string, string> = {
   inicio: "Início", primeira: "Primeira vez", eventos: "Eventos", aovivo: "Ao vivo", devocional: "Graça Diária", oracao: "Mural de oração",
   contribua: "Semear", missoes: "Missões", "missoes-contribua": "Missões · contribuir", historia: "Nossa caminhada", downloads: "Materiais das células",
-  escala: "Escala", "projeto-de-vida": "Projeto de Vida", outra: "Outras páginas",
+  escala: "Escala", "projeto-de-vida": "Projeto de Vida", app: "Instalar o app", outra: "Outras páginas",
 };
 async function carregarVisitas() {
   try {

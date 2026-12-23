@@ -427,7 +427,7 @@ app.get("/", async (c) => {
 /* Contador de visitas: só números por dia e página. Nada de IP, cookie ou identificador.
    O navegador diz apenas a página, se é a primeira página do dia neste aparelho e se veio pelo app instalado. */
 const PAGINAS_VISITA = ["inicio", "primeira", "eventos", "aovivo", "devocional", "oracao", "contribua", "missoes", "missoes-contribua",
-  "historia", "downloads", "escala", "projeto-de-vida"];
+  "historia", "downloads", "escala", "projeto-de-vida", "app"];
 app.post("/visita", async (c) => {
   if (/bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|headless/i.test(c.req.header("user-agent") || "")) return c.json({ ok: true });
   let d: Record<string, unknown> = {};

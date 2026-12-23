@@ -1052,6 +1052,8 @@
       if (botaoMenu) botaoMenu.hidden = true;
       if (aviso) aviso.remove();
     });
+    // Botão "Instalar o app" da página /app usa o mesmo caminho do menu
+    document.addEventListener("cgv-instalar", instalar);
     // iPhone: não tem esse aviso; mostramos o passo a passo
     if (ios) liberar();
     // Android sem o aviso do navegador (já recusou ou usa outro navegador): o botão do menu ensina o caminho
@@ -1228,6 +1230,25 @@
     });
   }
 
+  /* ---------- Página /app: mostra só o passo a passo do aparelho da pessoa ---------- */
+  function paginaApp() {
+    var ua = navigator.userAgent;
+    var ios = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    var android = /android/i.test(ua);
+    var instalado = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+    var dentroDeApp = /FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)/.test(ua);
+    var estado = instalado ? "instalado" : dentroDeApp ? "dentro" : ios ? "iphone" : android ? "android" : "pc";
+    function mostrar(qual) {
+      $$("[data-app-p]").forEach(function (el) { el.hidden = el.getAttribute("data-app-p") !== qual; });
+    }
+    mostrar(estado);
+    var dica = $("[data-app-iphone-dica]");
+    if (dica && ios && !instalado) dica.hidden = false;
+    var botao = $("[data-app-instalar]");
+    if (botao) botao.addEventListener("click", function () { document.dispatchEvent(new Event("cgv-instalar")); });
+    window.addEventListener("appinstalled", function () { mostrar("instalado"); });
+  }
+
   /* ---------- Contador de visitas (sem cookie e sem identificar ninguém) ----------
      Manda só a página, se é a primeira página do dia neste aparelho e se veio pelo app instalado. */
   function contarVisita() {
@@ -1244,5 +1265,5 @@
   try { app(); } catch (e) { /* o app é um extra: nunca pode quebrar o site */ }
   try { notificacoes(); } catch (e) { /* idem */ }
   var p = document.body.getAttribute("data-pagina");
-  ({ inicio: inicio, eventos: eventos, aovivo: aovivo, oracao: oracao, primeira: primeira, downloads: downloads, escala: escala, missoes: missoes, "missoes-contribua": missoesContribua }[p] || function () {})();
+  ({ inicio: inicio, eventos: eventos, aovivo: aovivo, oracao: oracao, primeira: primeira, downloads: downloads, escala: escala, missoes: missoes, "missoes-contribua": missoesContribua, app: paginaApp }[p] || function () {})();
 })();
