@@ -174,8 +174,10 @@
       { id: "oracao", titulo: "Encontro de oração", d: proxDiaSemana(5, 20, 2), hora: "20h", desc: "Termine a semana em oração com a gente." },
       { id: "jovens", titulo: "Arena UFC", d: mensal(ultimo(6), 20), hora: "20h", desc: "Culto de jovens no último sábado do mês: louvor, Palavra e amizade para a juventude." }
     ];
-    // Em pausa: Macrocélula e Arena UFC (não haverá a de 26/12/2026) só voltam à agenda em 2027
-    lista = lista.filter(function (e) { return (e.id !== "macrocelula" && e.id !== "jovens") || now.getFullYear() >= 2027; });
+    // Em pausa até a liderança avisar: oração de sexta e Macrocélula (o mesmo interruptor fica no backend, em PAUSADOS)
+    var PAUSADOS = ["oracao", "macrocelula"];
+    // Arena UFC volta sozinha em 2027 (não haverá a de 26/12/2026)
+    lista = lista.filter(function (e) { return PAUSADOS.indexOf(e.id) < 0 && (e.id !== "jovens" || now.getFullYear() >= 2027); });
     lista.sort(function (a, b) { return a.d - b.d; });
     return lista;
   }
@@ -1108,7 +1110,7 @@
     "graca-diaria": { nome: "a Graça Diária", titulo: "Receba a Graça Diária todo dia", msg: "Um aviso todos os dias, às 6h. Sem cadastro.",
       ativo: "✅ Graça Diária ativada", ativoMsg: "Você recebe um aviso todos os dias, às 6h." },
     "agenda": { nome: "os lembretes", titulo: "Não perca nenhum encontro", msg: "No dia do culto e dos encontros, e na véspera dos eventos.",
-      ativo: "✅ Você não vai perder nenhum encontro", ativoMsg: "Avisamos no dia do culto, da oração e dos encontros, e na véspera dos eventos." }
+      ativo: "✅ Você não vai perder nenhum encontro", ativoMsg: "Avisamos no dia do culto e dos encontros, e na véspera dos eventos." }
   };
   function notificacoes() {
     var caixas = $$("[data-push]");

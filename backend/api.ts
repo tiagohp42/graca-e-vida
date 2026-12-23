@@ -507,7 +507,7 @@ app.post("/push/inscrever", async (c) => {
     return c.json({ ok: true, topicos: todos });
   }
   if (novos.includes("graca-diaria")) await enviarPush(s, { title: "Pronto! 🙌", body: "Você vai receber a Graça Diária todos os dias, às 6h.", url: "/devocional/", tag: "boas-vindas" });
-  if (novos.includes("agenda")) await enviarPush(s, { title: "Lembretes ativados 📅", body: "Avisamos no dia do culto, da oração e dos encontros, e na véspera dos eventos.", url: "/eventos/", tag: "boas-vindas-agenda" });
+  if (novos.includes("agenda")) await enviarPush(s, { title: "Lembretes ativados 📅", body: "Avisamos no dia do culto e dos encontros, e na véspera dos eventos.", url: "/eventos/", tag: "boas-vindas-agenda" });
   return c.json({ ok: true, topicos: todos });
 });
 
@@ -602,7 +602,9 @@ app.post("/push/avisos", async (c) => {
 
 /* Agenda fixa da igreja (a mesma da página inicial e de Eventos).
    Culto de domingo e oração de sexta têm 3 avisos no dia: de manhã (9h), à tarde (15h) e 1 hora antes.
-   Macrocélula e Arena têm um aviso só, à tarde. As duas estão em pausa e voltam em 2027. */
+   Macrocélula e Arena têm um aviso só, à tarde. Arena volta sozinha em 2027.
+   PAUSADOS: encontros suspensos até a liderança avisar (o mesmo interruptor fica em js/site.js). */
+const PAUSADOS = new Set(["oracao", "macrocelula"]);
 type Aviso = { id: string; title: string; body: string; url?: string };
 function agendaDoDia(iso: string, hora: number): Aviso[] {
   const [a, m, d] = iso.split("-").map(Number);
@@ -617,19 +619,19 @@ function agendaDoDia(iso: string, hora: number): Aviso[] {
     if (hora === 15) out.push({ id: "culto-tarde", title: "🤝 Convide alguém para o culto de hoje", body: "Às 19h. Mande o link da Primeira vez para quem você quer ver lá.", url: "/primeira-vez/" });
     if (hora === 18) out.push({ id: "culto-1h", title: "⏰ Falta 1 hora para o culto", body: "Às 19h, na Rua Independência, 259. Não pode vir? Assista ao vivo no site.", url: "/ao-vivo/" });
   }
-  if (dow === 5) {
+  if (dow === 5 && !PAUSADOS.has("oracao")) {
     if (hora === 9) out.push({ id: "oracao-manha", title: "🙏 Hoje é dia de oração", body: "Encontro de oração às 20h. Termine a semana em oração com a gente." });
     if (hora === 15) out.push({ id: "oracao-tarde", title: "🙏 Hoje à noite tem oração", body: "Às 20h. Traga seus pedidos, e quem precisa de oração também.", url: "/oracao/" });
     if (hora === 19) out.push({ id: "oracao-1h", title: "⏰ Falta 1 hora para a oração", body: "Às 20h, aqui na igreja. Te esperamos!" });
   }
   // Sábado antes do 1º domingo: aviso da Santa Ceia de amanhã (às 19h, ou no disparo extra da noite)
   if (hora >= 19 && dow === 6 && d <= 6) out.push({ id: "ceia-vespera", title: "🍞 Domingo é dia de mesa", body: "Amanhã tem Santa Ceia, às 19h. Quem você vai trazer?" });
-  if (a >= 2027 && hora === 15 && dow === 3 && d >= 8 && d <= 14) out.push({ id: "macrocelula", title: "🍲 Hoje tem Macrocélula", body: "Às 20h, aqui na igreja. Mesa posta para todos: traga um prato e alguém com você!" });
+  if (!PAUSADOS.has("macrocelula") && hora === 15 && dow === 3 && d >= 8 && d <= 14) out.push({ id: "macrocelula", title: "🍲 Hoje tem Macrocélula", body: "Às 20h, aqui na igreja. Mesa posta para todos: traga um prato e alguém com você!" });
   if (a >= 2027 && hora === 15 && dow === 6 && d + 7 > diasNoMes) out.push({ id: "arena", title: "🔥 Hoje tem Arena UFC", body: "Culto de jovens às 20h. Chama a galera!" });
   return out;
 }
 
-// Gatilho da agenda (horário de Brasília): 9h, 15h e 18h avisam o que tem hoje; 19h avisa a oração de sexta e os eventos especiais de amanhã
+// Gatilho da agenda (horário de Brasília): 9h, 15h e 18h avisam o que tem hoje; 19h avisa a oração de sexta (se não estiver em pausa) e os eventos especiais de amanhã
 app.post("/push/agenda", async (c) => {
   const disparo = await parseTriggerDelivery(c.req.raw);
   if (!disparo.ok) return c.json({ ok: false, erro: disparo.error }, disparo.error === "invalid_body" ? 400 : 401);
